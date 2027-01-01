@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -493,46 +494,64 @@ class AdminOperationsActions {
   /// 保存共享空间能力矩阵；整批写完后只失效一次，避免逐角色刷新竞态。
   Future<void> updateSharedSpaceRolePermissions(
     List<AdminSharedSpacePermission> permissions,
-  ) async {
-    for (final permission in permissions) {
-      await _api.updateSharedSpacePermission(permission);
-    }
-    ref.invalidate(sharedSpacePermissionsProvider);
+  ) {
+    return _runLocked('updateSharedSpaceRolePermissions', () async {
+      for (final permission in permissions) {
+        await _api.updateSharedSpacePermission(permission);
+        if (!ref.mounted) return;
+      }
+      ref.invalidate(sharedSpacePermissionsProvider);
+    });
   }
 
   Future<AdminGeoImportResult> importGeoDataset({
     required String dumpDate,
     String? sourceHash,
-  }) async {
-    final result = await _api.importGeoDataset(
-      dumpDate: dumpDate,
-      sourceHash: sourceHash,
-    );
-    ref.invalidate(adminTaskPageProvider);
-    return result;
+  }) {
+    return _runLocked('importGeoDataset', () async {
+      final result = await _api.importGeoDataset(
+        dumpDate: dumpDate,
+        sourceHash: sourceHash,
+      );
+      if (!ref.mounted) return result;
+      ref.invalidate(adminTaskPageProvider);
+      return result;
+    });
   }
 
-  Future<String?> reloadGeoIndex() => _api.reloadGeoIndex();
+  Future<String?> reloadGeoIndex() =>
+      _runLocked('reloadGeoIndex', () => _api.reloadGeoIndex());
 
   Future<({String status, String? jobId})> startMediaScan(String endpoint) =>
-      _api.startMediaScan(endpoint);
+      _runLocked(
+        'startMediaScan:$endpoint',
+        () => _api.startMediaScan(endpoint),
+      );
 
   Future<List<AdminSystemLogItem>> exportSystemLogs({
     required String level,
     required String source,
     required String query,
+    CancelToken? cancelToken,
   }) async {
     const pageSize = 100;
     const maxPages = 500;
     final entries = <AdminSystemLogItem>[];
     for (var pageIndex = 0; pageIndex < maxPages; pageIndex++) {
+      if (!ref.mounted || (cancelToken?.isCancelled ?? false)) {
+        break;
+      }
       final page = await _api.systemLogPage(
         page: pageIndex,
         size: pageSize,
         level: level,
         source: source,
         query: query,
+        cancelToken: cancelToken,
       );
+      if (!ref.mounted || (cancelToken?.isCancelled ?? false)) {
+        break;
+      }
       entries.addAll(page.items);
       final reachedEnd =
           page.items.isEmpty ||
@@ -546,16 +565,22 @@ class AdminOperationsActions {
     return entries;
   }
 
-  Future<AdminGeoBackfillResult> backfillGeo({int? batchSize}) async {
-    final result = await _api.backfillGeo(batchSize: batchSize);
-    ref.invalidate(adminTaskPageProvider);
-    return result;
+  Future<AdminGeoBackfillResult> backfillGeo({int? batchSize}) {
+    return _runLocked('backfillGeo', () async {
+      final result = await _api.backfillGeo(batchSize: batchSize);
+      if (!ref.mounted) return result;
+      ref.invalidate(adminTaskPageProvider);
+      return result;
+    });
   }
 
-  Future<String> reanalyzeMotionPhotos() async {
-    final taskId = await _api.reanalyzeMotionPhotos();
-    ref.invalidate(adminTaskPageProvider);
-    return taskId;
+  Future<String> reanalyzeMotionPhotos() {
+    return _runLocked('reanalyzeMotionPhotos', () async {
+      final taskId = await _api.reanalyzeMotionPhotos();
+      if (!ref.mounted) return taskId;
+      ref.invalidate(adminTaskPageProvider);
+      return taskId;
+    });
   }
 
   /// 角色权限变更影响当前用户所属角色时轮换本地 JWT，使 claims 与服务端一致。

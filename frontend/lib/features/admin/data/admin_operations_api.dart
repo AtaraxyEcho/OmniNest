@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/core/network/api_client.dart';
 import 'package:omninest/features/admin/data/admin_api_response.dart';
@@ -737,6 +738,7 @@ class AdminOperationsApi {
     String level = '',
     String source = '',
     String query = '',
+    CancelToken? cancelToken,
   }) async {
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/admin/logs/system/page',
@@ -747,6 +749,7 @@ class AdminOperationsApi {
         'source': source,
         'query': query,
       },
+      cancelToken: cancelToken,
     );
     return AdminSystemLogPage.fromJson(parseData(response.data));
   }

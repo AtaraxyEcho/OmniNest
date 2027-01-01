@@ -42,7 +42,7 @@ class PhotoInspectorMetadataSections extends StatelessWidget {
         ],
         if (detailRows.isNotEmpty)
           _GroupedSpecCard(
-            title: preferZh ? '文件与拍摄详情' : 'DETAILS',
+            title: l10n.photosInspectorDetailsTitle,
             rows: detailRows,
           ),
       ],
@@ -105,7 +105,7 @@ class PhotoInspectorMetadataSections extends StatelessWidget {
       add(l10n.photosDateTaken, formatPhotoInspectorDateTime(dateTaken));
     } else if (photo.createdAt != null) {
       add(
-        preferZh ? '添加时间' : 'Added',
+        l10n.photosInspectorAddedAt,
         formatPhotoInspectorDateTime(photo.createdAt!),
       );
     }
@@ -119,10 +119,7 @@ class PhotoInspectorMetadataSections extends StatelessWidget {
     final formatUpper = photo.format.trim().toUpperCase();
     final sizeText = formatFileSize(photo.fileSize);
     if (formatUpper.isNotEmpty && sizeText.isNotEmpty) {
-      add(
-        preferZh ? '格式与大小' : '${l10n.photosFormat} · ${l10n.photosFileSize}',
-        '$formatUpper · $sizeText',
-      );
+      add(l10n.photosInspectorFormatAndSize, '$formatUpper · $sizeText');
     } else {
       add(l10n.photosFormat, formatUpper);
       add(l10n.photosFileSize, sizeText);
@@ -142,7 +139,7 @@ class PhotoInspectorMetadataSections extends StatelessWidget {
           unawaited(Clipboard.setData(ClipboardData(text: coords)));
           showOmniFeedback(
             context,
-            preferZh ? '已复制坐标' : 'Coordinates copied',
+            l10n.photosInspectorCoordsCopied,
             severity: OmniFeedbackSeverity.success,
           );
         },

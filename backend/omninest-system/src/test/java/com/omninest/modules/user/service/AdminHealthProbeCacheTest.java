@@ -9,7 +9,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -66,6 +71,55 @@ class AdminHealthProbeCacheTest {
             throw new IllegalStateException("probe exploded");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(attempts).hasValue(2);
+    }
+
+    @Test
+    void timestampsEntryAfterSlowProbeCompletes() {
+        AdminHealthProbeCache cache = new AdminHealthProbeCache(Duration.ofSeconds(5), clock);
+        AtomicInteger loads = new AtomicInteger();
+
+        // 慢探测耗时 4 秒：TTL 必须从完成时刻起算，而不是发起时刻。
+        cache.get(() -> {
+            clock.advance(Duration.ofSeconds(4));
+            return probe(loads);
+        });
+        clock.advance(Duration.ofSeconds(4));
+        cache.get(() -> probe(loads));
+
+        assertThat(loads).hasValue(1);
+    }
+
+    @Test
+    void coalescesConcurrentRefreshesIntoSingleProbe() throws Exception {
+        AdminHealthProbeCache cache = new AdminHealthProbeCache(Duration.ofSeconds(5), clock);
+        AtomicInteger loads = new AtomicInteger();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+
+        var pool = Executors.newFixedThreadPool(4);
+        try {
+            var futures = new ArrayList<Future<Map<String, HealthSnapshot>>>();
+            for (int i = 0; i < 4; i++) {
+                futures.add(pool.submit(() -> cache.get(() -> {
+                    loads.incrementAndGet();
+                    entered.countDown();
+                    try {
+                        release.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return Map.of("objectStorage", new HealthSnapshot("UP", "ok"));
+                })));
+            }
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            release.countDown();
+            for (var future : futures) {
+                assertThat(future.get(5, TimeUnit.SECONDS)).containsKey("objectStorage");
+            }
+            assertThat(loads).hasValue(1);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private static Map<String, HealthSnapshot> probe(AtomicInteger loads) {

@@ -204,8 +204,9 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
   @override
   Widget build(BuildContext context) {
     final shareState = ref.watch(shareLinkControllerProvider);
+    // 优先使用控制器返回的最新分享态，避免编辑保存后仍被初始 widget.existingShare 遮盖。
     final existing =
-        widget.existingShare ?? (shareState.hasValue ? shareState.value : null);
+        (shareState.hasValue ? shareState.value : null) ?? widget.existingShare;
     final hosted = !widget.embedded && MobileShellScope.isHosted(context);
 
     return Container(

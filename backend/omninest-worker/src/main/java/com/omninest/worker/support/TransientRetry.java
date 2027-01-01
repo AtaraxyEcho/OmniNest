@@ -2,6 +2,7 @@ package com.omninest.worker.support;
 
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -33,11 +34,19 @@ public final class TransientRetry {
      * @throws Exception 最后一次失败的原因
      */
     public static <T> T call(String label, Callable<T> callable) throws Exception {
+        return call(label, ignored -> true, callable);
+    }
+
+    /**
+     * 执行动作，仅当异常满足 {@code shouldRetry} 时按 500/1500/3000 毫秒退避重试；
+     * 确定性业务失败立即抛出，避免白白等待 5 秒阻塞消费者线程。
+     */
+    public static <T> T call(String label, Predicate<Exception> shouldRetry, Callable<T> callable) throws Exception {
         for (int attempt = 1; ; attempt++) {
             try {
                 return callable.call();
             } catch (Exception exception) {
-                if (attempt >= MAX_ATTEMPTS) {
+                if (attempt >= MAX_ATTEMPTS || (shouldRetry != null && !shouldRetry.test(exception))) {
                     throw exception;
                 }
                 log.warn("{}失败，准备重试: attempt={}/{}, errorType={}, message={}",

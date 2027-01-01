@@ -38,7 +38,7 @@ public class PhotoGridThumbnailController {
     private final CurrentUserContext currentUserContext;
     private final PhotoGridThumbnailService gridThumbnailService;
 
-    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
+    @PreAuthorize("hasAuthority('" + Permissions.PHOTO_READ + "')")
     @Operation(summary = "下载照片网格微缩图", description = "按需派生并流式返回 360px 轻量微缩图，支持 ETag/304")
     @GetMapping("/api/v1/photos/{photoId}/grid-thumbnail")
     ResponseEntity<StreamingResponseBody> downloadGridThumbnail(

@@ -8,8 +8,10 @@ import com.omninest.modules.file.dto.FileDescriptor;
 import com.omninest.modules.file.service.FileQueryService;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.zip.ZipFile;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -104,6 +106,20 @@ public class ReaderEpubArchiveStager {
             } catch (IOException exception) {
                 throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "暂存归档读取失败");
             }
+        }
+
+        /**
+         * 以可随机访问的 {@link ZipFile} 打开暂存归档；仅当底层文件存在时返回实例，否则返回 null。
+         *
+         * @param entryCharset 条目名字符集
+         * @return ZipFile 实例，或 null
+         * @throws IOException 打开归档失败
+         */
+        public ZipFile openZipFile(Charset entryCharset) throws IOException {
+            if (path == null || !Files.isRegularFile(path)) {
+                return null;
+            }
+            return new ZipFile(path.toFile(), entryCharset);
         }
 
         /**

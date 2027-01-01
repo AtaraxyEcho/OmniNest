@@ -74,6 +74,35 @@ public interface MediaWatchHistoryRepository extends JpaRepository<MediaWatchHis
     );
 
     /**
+     * 批量原子写入已完成观看历史，避免按集循环执行 N+1 UPSERT。
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            INSERT INTO omni.media_watch_history (
+                id, owner_user_id, video_item_id, position_seconds, duration_seconds,
+                completed, played_at, version
+            )
+            SELECT
+                u.id, :ownerUserId, u.video_item_id, u.duration_seconds, u.duration_seconds,
+                true, :playedAt, 0
+            FROM unnest(CAST(:ids AS uuid[]), CAST(:videoItemIds AS uuid[]), CAST(:durations AS bigint[]))
+                AS u(id, video_item_id, duration_seconds)
+            ON CONFLICT (owner_user_id, video_item_id) DO UPDATE SET
+                position_seconds = EXCLUDED.position_seconds,
+                duration_seconds = EXCLUDED.duration_seconds,
+                completed = true,
+                played_at = EXCLUDED.played_at,
+                version = media_watch_history.version + 1
+            """, nativeQuery = true)
+    int batchUpsertWatched(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("ids") UUID[] ids,
+            @Param("videoItemIds") UUID[] videoItemIds,
+            @Param("durations") Long[] durations,
+            @Param("playedAt") Instant playedAt
+    );
+
+    /**
      * 查询用户在某系列下的全部观看历史，按播放时间倒序。
      *
      * <p>详情页续播只需要当前系列的历史，拉全量历史再在客户端过滤既浪费

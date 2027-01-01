@@ -171,39 +171,59 @@ class NotificationEmailServiceTest {
     }
 
     @Test
-    void hourlyCapBlocksRegistrationWhenTheAtomicCounterIsExhausted() {
-        givenOptedInUser();
+    void hourlyCapCancelsDeliveryWhenTheAtomicCounterIsExhausted() {
+        givenClaimed();
+        when(notificationRepository.findByIdAndRecipientUserId(NOTIFICATION_ID, USER_ID))
+                .thenReturn(Optional.of(notification("任务完成", "正文")));
+        when(userAccountQuery.findDeliverableEmail(USER_ID)).thenReturn(Optional.of("alex@omninest.local"));
         when(runtimeConfig.ratePerHour()).thenReturn(2);
         when(rateLimitService.tryAcquire(
                 eq("notification:email:" + USER_ID), eq(2), any(Duration.class)))
                 .thenReturn(false);
 
-        assertThat(service.enqueueDelivery(USER_ID, NOTIFICATION_ID)).isEmpty();
+        service.deliver(event());
 
-        verify(taskRecordService, never())
-                .createQueuedTask(any(), any(), anyString(), anyString(), anyString(), anyString(), any(), any());
-        verifyNoInteractions(taskDispatchService);
+        verify(taskRecordService).markCancelled(TASK_ID);
+        verifyNoInteractions(emailSender);
     }
 
     @Test
-    void hourlyCapStillRegistersWhileTheCounterAllows() {
-        givenOptedInUser();
+    void hourlyCapStillDeliversWhileTheCounterAllows() {
+        givenClaimed();
+        when(notificationRepository.findByIdAndRecipientUserId(NOTIFICATION_ID, USER_ID))
+                .thenReturn(Optional.of(notification("任务完成", "正文")));
+        when(userAccountQuery.findDeliverableEmail(USER_ID)).thenReturn(Optional.of("alex@omninest.local"));
+        when(notificationTypeRepository.findByTypeCode("TASK_COMPLETED"))
+                .thenReturn(Optional.of(type("TASK_COMPLETED", "任务完成")));
         when(runtimeConfig.ratePerHour()).thenReturn(2);
+        when(runtimeConfig.format()).thenReturn(MessageFormat.PLAIN);
+        when(runtimeConfig.webBaseUrl()).thenReturn("");
         when(rateLimitService.tryAcquire(
                 eq("notification:email:" + USER_ID), eq(2), any(Duration.class)))
                 .thenReturn(true);
 
-        assertThat(service.enqueueDelivery(USER_ID, NOTIFICATION_ID)).isPresent();
+        service.deliver(event());
+
+        verify(emailSender).send(eq("alex@omninest.local"), eq("任务完成"), anyString(), eq(null));
+        verify(taskRecordService).markCompleted(eq(TASK_ID), any(Map.class));
     }
 
     @Test
     void zeroCapMeansUnlimitedAndSkipsTheCounter() {
-        givenOptedInUser();
+        givenClaimed();
+        when(notificationRepository.findByIdAndRecipientUserId(NOTIFICATION_ID, USER_ID))
+                .thenReturn(Optional.of(notification("任务完成", "正文")));
+        when(userAccountQuery.findDeliverableEmail(USER_ID)).thenReturn(Optional.of("alex@omninest.local"));
+        when(notificationTypeRepository.findByTypeCode("TASK_COMPLETED"))
+                .thenReturn(Optional.of(type("TASK_COMPLETED", "任务完成")));
         when(runtimeConfig.ratePerHour()).thenReturn(0);
+        when(runtimeConfig.format()).thenReturn(MessageFormat.PLAIN);
+        when(runtimeConfig.webBaseUrl()).thenReturn("");
 
-        assertThat(service.enqueueDelivery(USER_ID, NOTIFICATION_ID)).isPresent();
+        service.deliver(event());
 
         verify(rateLimitService, never()).tryAcquire(anyString(), anyInt(), any());
+        verify(emailSender).send(eq("alex@omninest.local"), eq("任务完成"), anyString(), eq(null));
     }
 
     @Test

@@ -441,8 +441,14 @@ class MediaImportService {
       final start = (part.partNumber - 1) * session.partSizeBytes;
       final end = math.min(start + part.sizeBytes, sizeBytes);
       var uploadUrl = part.uploadUrl;
-      if (uploadUrl == null || uploadUrl.isEmpty) {
-        // 创建会话只预签名首批分片，其余分片在上传前逐个按需获取。
+      final expiresAt = part.uploadUrlExpiresAt;
+      final urlExpired =
+          expiresAt != null &&
+          !DateTime.now().isBefore(
+            expiresAt.subtract(const Duration(minutes: 1)),
+          );
+      if (uploadUrl == null || uploadUrl.isEmpty || urlExpired) {
+        // 创建会话只预签名首批分片且存在签名有效期，缺失或临近过期时逐片按需刷新。
         uploadUrl = await _fileApi.getUploadPartUrl(
           uploadId: session.uploadId,
           partNumber: part.partNumber,
@@ -589,10 +595,18 @@ class MediaImportService {
             '${detail.isEmpty ? '' : '（$detail）'}',
       );
     }
-    final payload =
-        task.result == null
-            ? const <String, dynamic>{}
-            : (convert.jsonDecode(task.result!) as Map<String, dynamic>);
+    Map<String, dynamic> payload = const <String, dynamic>{};
+    final rawResult = task.result;
+    if (rawResult != null && rawResult.isNotEmpty) {
+      try {
+        final decoded = convert.jsonDecode(rawResult);
+        if (decoded is Map<String, dynamic>) {
+          payload = decoded;
+        }
+      } on FormatException {
+        // 容忍旧版或截断的任务结果 JSON，回落下方目录名解析逻辑。
+      }
+    }
     final fileNodeId = payload['fileNodeId']?.toString();
     if (fileNodeId != null && fileNodeId.isNotEmpty) {
       return (

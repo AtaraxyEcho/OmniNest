@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/router.dart';
+import 'package:omninest/core/auth/auth_models.dart';
+import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/features/music/application/music_audio_playback.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
@@ -388,6 +390,16 @@ Widget _testApp(
         () => _FakeMusicPlaybackSessionController(player),
       ),
       musicAuroraDriftEnabledProvider.overrideWithValue(false),
+      userCapabilitiesProvider.overrideWithValue(
+        UserCapabilities.fromUser(
+          UserProfile(
+            id: 'user-1',
+            username: 'tester',
+            role: 'MEMBER',
+            permissions: const {'activity:write', 'media:library:manage'},
+          ),
+        ),
+      ),
     ],
     child: MaterialApp(
       theme: ThemeData.dark().copyWith(splashFactory: NoSplash.splashFactory),

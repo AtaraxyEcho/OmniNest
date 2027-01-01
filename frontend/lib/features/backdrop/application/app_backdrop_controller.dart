@@ -177,7 +177,15 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
       authSessionProvider.selectAsync((session) => session.user?.id),
     );
     final ownerBox = ref.read(_backdropServerAssetsOwnerProvider);
-    if (userId != null) {
+    if (userId == null) {
+      // 登出后清理非内置服务端壁纸缓存，避免跨重启或换号残留上一账号素材。
+      if (ownerBox.userId != null) {
+        ownerBox.userId = null;
+        await repository.clearBackdrops().catchError((Object _) {
+          // 本地缓存清理失败不应阻断登出态壁纸回落。
+        });
+      }
+    } else {
       // 仅在同一容器内从上一个已登录账号切换到不同账号时清库，避免冷启动离线误删本账号缓存。
       if (ownerBox.userId != null && ownerBox.userId != userId) {
         await repository.clearBackdrops().catchError((Object _) {

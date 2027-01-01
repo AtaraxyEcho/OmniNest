@@ -479,18 +479,11 @@ class ExternalImportExecutionServiceTest {
     }
 
     @Test
-    void uploadEventsArePublishedOnlyAfterCommit() {
-        // 事务闭包内直接投 MQ 会让回滚后的 Worker 收到不存在的节点：
-        // 有事务同步在跑时必须等到提交之后再投。
+    void uploadEventsAreEnqueuedInsideTransactionForOutboxAtomicity() {
+        // 后处理任务已走事务性 Outbox，必须在当前事务内同步落盘以与 FileNode 原子提交。
         TransactionSynchronizationManager.initSynchronization();
         try {
             service.registerUploadEvents(uploadedNode(), uploadedObject());
-
-            verify(postProcessingTaskService, Mockito.never())
-                    .enqueuePostProcess(any(), anyString());
-
-            TransactionSynchronizationManager.getSynchronizations()
-                    .forEach(TransactionSynchronization::afterCommit);
 
             verify(postProcessingTaskService).enqueueMediaAutoImport(any());
             verify(postProcessingTaskService).enqueuePostProcess(any(), eq("video/x-matroska"));

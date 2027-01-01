@@ -158,6 +158,88 @@ void main() {
       isFalse,
     );
   });
+
+  testWidgets(
+    'DesktopShellRouteSwitch 首帧路由恢复不触发 build 期 setState 异常并能切换独立/工作区壳层',
+    (tester) async {
+      final routerKey = GlobalKey();
+      var authenticated = true;
+      final router = GoRouter(
+        initialLocation: '/boot',
+        routes: [
+          GoRoute(
+            path: '/boot',
+            builder: (context, state) => const Text('boot-view'),
+          ),
+          GoRoute(
+            path: '/portal',
+            builder: (context, state) => const Text('portal-view'),
+          ),
+          GoRoute(
+            path: '/shared/photos/:id',
+            builder: (context, state) => const Text('shared-view'),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: router,
+          builder:
+              (context, child) => DesktopShellRouteSwitch(
+                router: router,
+                authenticated: authenticated,
+                standaloneBuilder:
+                    (context, inner) => KeyedSubtree(
+                      key: const ValueKey('standalone-shell'),
+                      child: inner,
+                    ),
+                authenticatedBuilder:
+                    (context, inner) => KeyedSubtree(
+                      key: const ValueKey('workspace-shell'),
+                      child: inner,
+                    ),
+                unauthenticatedBuilder:
+                    (context, inner) => KeyedSubtree(
+                      key: const ValueKey('unauth-shell'),
+                      child: inner,
+                    ),
+                child: KeyedSubtree(
+                  key: routerKey,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
+        ),
+      );
+      // 首帧 _RouterState.didChangeDependencies 会同步 notify routerDelegate，绝不得抛 build 期异常。
+      expect(tester.takeException(), isNull);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('standalone-shell')), findsOneWidget);
+      expect(find.text('boot-view'), findsOneWidget);
+
+      // 从独立路由切入工作区：切换为 workspace-shell。
+      router.go('/portal');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('workspace-shell')), findsOneWidget);
+      expect(find.text('portal-view'), findsOneWidget);
+
+      // 已登录状态下进入公开分享页：即时切回 standalone-shell。
+      router.go('/shared/photos/p-1');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('standalone-shell')), findsOneWidget);
+      expect(find.text('shared-view'), findsOneWidget);
+
+      // 返回工作区：恢复 workspace-shell。
+      router.go('/portal');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('workspace-shell')), findsOneWidget);
+    },
+  );
 }
 
 class _CountingProbe extends StatefulWidget {

@@ -156,7 +156,7 @@ void main() {
         expect(find.text('KOReader Kindle'), findsOneWidget);
         expect(find.textContaining('/api/v1/reader/opds/v1.2'), findsOneWidget);
         expect(find.text('三体 (ISBN 9787536692930)'), findsOneWidget);
-        expect(find.text('保留所选并合并'), findsOneWidget);
+        expect(find.text('Keep Selected & Merge'), findsOneWidget);
       },
     );
   });

@@ -45,4 +45,23 @@ class TransientRetryTest {
         // 退避扩到 500/1500/3000ms 后总尝试次数为 4：索引写锁窗口常超过 600ms。
         assertThat(attempts).hasValue(4);
     }
+
+    @Test
+    @DisplayName("命中不可重试谓词时立即抛出，避免白白等待退避窗口")
+    void stopsImmediatelyWhenPredicateRejectsException() {
+        AtomicInteger attempts = new AtomicInteger();
+
+        assertThatThrownBy(() -> TransientRetry.call(
+                "测试确定性失败",
+                exception -> !(exception instanceof IllegalArgumentException),
+                () -> {
+                    attempts.incrementAndGet();
+                    throw new IllegalArgumentException("确定性业务错误");
+                }
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("确定性业务错误");
+
+        assertThat(attempts).hasValue(1);
+    }
 }

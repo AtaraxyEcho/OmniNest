@@ -595,8 +595,18 @@ public class FileManagerService {
      */
     public List<ZipPackEntry> planZipEntries(RequestPrincipal requester, List<String> fileIds) {
         // 打包入口在同类内自调用，注解式事务不会经过代理；这里显式开短事务，
-        // 保证校验、对象定位与字节合计读取同一快照。
-        return transactionTemplate.execute(status -> planZipEntriesInTransaction(requester, fileIds));
+        // 保证校验、对象定位与字节合计读取同一快照，同时把本地/SMB 可读性探测放到事务外避免占用数据库连接。
+        List<ZipPackEntry> entries = transactionTemplate.execute(
+                status -> planZipEntriesInTransaction(requester, fileIds));
+        if (entries == null) {
+            return List.of();
+        }
+        for (ZipPackEntry entry : entries) {
+            if (entry.fileId() != null) {
+                verifyLocalContentReadable(requester, entry.fileId());
+            }
+        }
+        return entries;
     }
 
     private List<ZipPackEntry> planZipEntriesInTransaction(RequestPrincipal requester, List<String> fileIds) {
@@ -643,10 +653,14 @@ public class FileManagerService {
                     // 外部远程引用节点严禁在数据库事务内发起远程网络 IO，禁止批量 ZIP 打包。
                     throw new BusinessException(ErrorCode.FORBIDDEN, "远程引用文件不支持批量打包下载");
                 }
-                // 本地只读来源没有对象行，但内容可通过 File 模块统一下载接口读取。
-                // 直接跳过会让整批只剩空 ZIP；这里先打开再关闭，验证内容确实可读，
-                // 避免响应头发出后才发现本地文件缺失。
-                entries.add(planLocalContentEntry(requester, node, usedEntryNames));
+                // 本地只读来源没有对象行，先登记待校验条目，待事务释放连接后再验证内容可读，
+                // 避免在数据库事务内执行本地磁盘或 SMB 探测阻塞连接池。
+                entries.add(new ZipPackEntry(
+                        uniqueEntryName(node.getName(), usedEntryNames),
+                        null,
+                        null,
+                        node.getId()
+                ));
                 totalBytes += Math.max(0, node.getSizeBytes());
                 if (totalBytes > maxBatchDownloadTotalBytes) {
                     throw new BusinessException(ErrorCode.PARAM_ERROR,
@@ -674,18 +688,16 @@ public class FileManagerService {
         return entries;
     }
 
-    private ZipPackEntry planLocalContentEntry(
-            RequestPrincipal requester, FileNode node, Set<String> usedEntryNames) {
+    private void verifyLocalContentReadable(RequestPrincipal requester, UUID fileId) {
         try (FileContentStream content = fileDownloadContentService.openDownloadableFileContent(
-                requester, node.getId())) {
-            return new ZipPackEntry(
-                    uniqueEntryName(node.getName(), usedEntryNames),
-                    null,
-                    null,
-                    node.getId()
-            );
+                requester, fileId)) {
+            if (content == null) {
+                throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在: " + fileId);
+            }
+        } catch (BusinessException exception) {
+            throw exception;
         } catch (Exception exception) {
-            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在: " + node.getId());
+            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在: " + fileId);
         }
     }
 

@@ -150,6 +150,35 @@ public interface TaskRecordRepository extends JpaRepository<TaskRecord, UUID> {
     );
 
     /**
+     * 在数据库侧按 JSONB 载荷字段判断是否存在活跃任务，避免全量拉回实体再在内存解析 JSON。
+     *
+     * @param ownerUserId 所属用户 ID
+     * @param taskType 任务类型
+     * @param statuses 活跃状态集合
+     * @param payloadKey 载荷字段名
+     * @param payloadValue 载荷字段值
+     * @return 存在匹配活跃任务时返回 true
+     */
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM omni.sys_tasks t
+                WHERE t.owner_user_id = :ownerUserId
+                  AND t.task_type = :taskType
+                  AND t.status IN (:statuses)
+                  AND t.payload ->> :payloadKey = :payloadValue
+                LIMIT 1
+            )
+            """, nativeQuery = true)
+    boolean existsActiveTaskByPayload(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("taskType") String taskType,
+            @Param("statuses") Collection<String> statuses,
+            @Param("payloadKey") String payloadKey,
+            @Param("payloadValue") String payloadValue
+    );
+
+    /**
      * 查询资源当前活跃任务。
      *
      * @param ownerUserId 所属用户 ID

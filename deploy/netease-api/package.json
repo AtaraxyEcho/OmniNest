@@ -1,0 +1,8 @@
+{
+  "name": "omninest-netease-api",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "NeteaseCloudMusicApi": "4.32.0"
+  }
+}

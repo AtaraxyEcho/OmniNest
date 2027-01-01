@@ -30,9 +30,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 
 /**
@@ -269,6 +272,34 @@ class VideoProbeServiceTest {
         assertEquals("aac", item.getAudioCodec());
         assertEquals(1, trackStore.size());
         assertEquals(5, trackStore.get(0).getStreamIndex());
+    }
+
+    @Test
+    void probeTriggersAudioExtractOutsidePersistTransaction() throws Exception {
+        enableLocalProbe();
+        String ac3Json = """
+                {"streams":[
+                  {"index":0,"codec_type":"video","codec_name":"h264","width":1920,"height":1080},
+                  {"index":1,"codec_type":"audio","codec_name":"ac3","disposition":{"default":1}}
+                ],"format":{"format_name":"matroska","duration":"120.0"}}
+                """;
+        stubProbeOutput(ac3Json, ac3Json);
+        stubContentReadable();
+        when(mediaRuntimeConfigService.transcodeEnabled()).thenReturn(true);
+        TransactionStatus persistTx = mock(TransactionStatus.class);
+        TransactionStatus audioTx = mock(TransactionStatus.class);
+        when(transactionManager.getTransaction(any())).thenReturn(persistTx, audioTx);
+        MediaVideoItem item = videoItem();
+
+        service.probe(item);
+
+        // 音轨提取的 REQUIRES_NEW 事务必须在探测写事务提交之后才开启，避免嵌套占满连接池。
+        InOrder inOrder = Mockito.inOrder(transactionManager, videoItemRepository, movieTaskService);
+        inOrder.verify(videoItemRepository).save(any(MediaVideoItem.class));
+        inOrder.verify(transactionManager).commit(persistTx);
+        inOrder.verify(transactionManager).getTransaction(argThat(
+                def -> def != null && def.getPropagationBehavior() == TransactionDefinition.PROPAGATION_REQUIRES_NEW));
+        inOrder.verify(movieTaskService).createTranscodeTask(OWNER_ID, ITEM_ID, true);
     }
 
     private void enableLocalProbe() throws Exception {

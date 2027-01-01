@@ -265,4 +265,47 @@ void main() {
     );
     expect(_surfaceOpacity(tester), 0.0);
   });
+
+  testWidgets('浅态照片调色矩阵的对比度平移列采用 0-255 像素刻度', (tester) async {
+    await _pumpShellBackdrop(
+      tester,
+      brightness: Brightness.light,
+      policy: AppBackdropPolicy.ambientMedia,
+      tone: BackdropVisualTone.darkDefault,
+    );
+    final filtered = tester.widget<ColorFiltered>(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('omninest.backdrop.surface')),
+        matching: find.byType(ColorFiltered),
+      ),
+    );
+    const saturate = 0.88;
+    const contrast = 0.98;
+    const brightness = 1.04;
+    const gain = brightness * contrast;
+    const offset = brightness * 0.5 * (1 - contrast) * 255.0;
+    final expected = ColorFilter.matrix(<double>[
+      gain * (0.213 + 0.787 * saturate),
+      gain * (0.715 - 0.715 * saturate),
+      gain * (0.072 - 0.072 * saturate),
+      0,
+      offset,
+      gain * (0.213 - 0.213 * saturate),
+      gain * (0.715 + 0.285 * saturate),
+      gain * (0.072 - 0.072 * saturate),
+      0,
+      offset,
+      gain * (0.213 - 0.213 * saturate),
+      gain * (0.715 - 0.715 * saturate),
+      gain * (0.072 + 0.928 * saturate),
+      0,
+      offset,
+      0,
+      0,
+      0,
+      1,
+      0,
+    ]);
+    expect(filtered.colorFilter, equals(expected));
+  });
 }

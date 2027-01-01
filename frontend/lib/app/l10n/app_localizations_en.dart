@@ -18785,4 +18785,182 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get videoAutoplayNext => 'Auto-play next episode';
+
+  @override
+  String get accountEntryBackdropDefaultSubtitle => 'Wallpaper & ambience';
+
+  @override
+  String accountEntryBackdropActiveSubtitle(String title) {
+    return 'Active · $title';
+  }
+
+  @override
+  String get photosInspectorDetailsTitle => 'DETAILS';
+
+  @override
+  String get photosInspectorAddedAt => 'Added';
+
+  @override
+  String get photosInspectorFormatAndSize => 'Format & size';
+
+  @override
+  String get photosInspectorCoordsCopied => 'Coordinates copied';
+
+  @override
+  String get readerOpdsSectionTitle => 'OPDS External Readers';
+
+  @override
+  String get readerOpdsEnabledBadge => 'Enabled';
+
+  @override
+  String get readerOpdsDisabledBadge =>
+      'Disabled by default (enable reader.opds.enabled in System Config)';
+
+  @override
+  String get readerOpdsGenerateToken => 'Generate token';
+
+  @override
+  String get readerOpdsDialogCreateTitle => 'Generate OPDS App Token';
+
+  @override
+  String get readerOpdsDialogCreateDesc =>
+      'This token grants read-only HTTP Basic access for KOReader, Moon+ Reader, Panels, and other OPDS clients without exposing your account password.';
+
+  @override
+  String get readerOpdsClientLabel => 'Device or client name';
+
+  @override
+  String get readerOpdsClientHint => 'e.g. Kindle KOReader / iPad Panels';
+
+  @override
+  String get readerOpdsValidDaysLabel => 'Valid days (blank for no expiry)';
+
+  @override
+  String get readerOpdsTokenCreatedTitle => 'Token Created (Shown Once)';
+
+  @override
+  String get readerOpdsTokenCreatedDesc =>
+      'Copy this token now as the HTTP Basic password for your OPDS client (username is your account). It cannot be viewed again after closing.';
+
+  @override
+  String get readerOpdsCopyToken => 'Copy token';
+
+  @override
+  String get readerOpdsTokenSavedAck => 'I have saved it';
+
+  @override
+  String readerOpdsCopiedFeedback(String label) {
+    return 'Copied $label';
+  }
+
+  @override
+  String get readerOpdsTokenLabel => 'OPDS token';
+
+  @override
+  String readerOpdsRevokedFeedback(String label) {
+    return 'Revoked token \"$label\"';
+  }
+
+  @override
+  String get readerOpdsEndpoint12Label =>
+      'OPDS 1.2 (Atom XML · KOReader / Moon+)';
+
+  @override
+  String get readerOpdsEndpoint20Label => 'OPDS 2.0 (JSON · Thorium / Panels)';
+
+  @override
+  String get readerOpdsEndpoint12CopyLabel => 'OPDS 1.2 URL';
+
+  @override
+  String get readerOpdsEndpoint20CopyLabel => 'OPDS 2.0 URL';
+
+  @override
+  String get readerOpdsCopyUrlTooltip => 'Copy URL';
+
+  @override
+  String get readerOpdsEmptyTokens =>
+      'No OPDS tokens yet. Click Generate token above to issue a dedicated read-only credential.';
+
+  @override
+  String readerOpdsTokenPrefixMeta(String prefix, String usage) {
+    return 'Prefix $prefix... · $usage';
+  }
+
+  @override
+  String readerOpdsLastUsedAt(String date) {
+    return 'Last used $date';
+  }
+
+  @override
+  String get readerOpdsNeverUsed => 'Never used';
+
+  @override
+  String get readerOpdsRevokeAction => 'Revoke';
+
+  @override
+  String readerDuplicatesTitle(int count) {
+    return 'Duplicate Audit ($count)';
+  }
+
+  @override
+  String get readerDuplicatesRescan => 'Rescan';
+
+  @override
+  String get readerDuplicatesMigrateNotes =>
+      'Migrate annotations, bookmarks, and collections';
+
+  @override
+  String get readerDuplicatesDeleteSources =>
+      'Also delete source files of redundant copies';
+
+  @override
+  String get readerDuplicatesEmpty =>
+      'No cross-format or matching-ISBN duplicates detected.';
+
+  @override
+  String get readerDuplicatesMatchIsbn => 'Same ISBN';
+
+  @override
+  String get readerDuplicatesMatchTitleAuthor => 'Same Title & Author';
+
+  @override
+  String get readerDuplicatesMerging => 'Merging...';
+
+  @override
+  String get readerDuplicatesKeepAndMerge => 'Keep Selected & Merge';
+
+  @override
+  String get readerDuplicatesConfirmDeleteTitle =>
+      'Merge and permanently delete source files?';
+
+  @override
+  String readerDuplicatesConfirmDeleteBody(int count) {
+    return 'Keep the selected copy and permanently delete $count redundant source file(s) from storage (cannot be undone). Continue?';
+  }
+
+  @override
+  String get readerDuplicatesConfirmDeleteAction => 'Merge & Delete';
+
+  @override
+  String readerDuplicatesMergedFeedback(
+    int removed,
+    int annotations,
+    int bookmarks,
+    int collections,
+  ) {
+    return 'Merged $removed copy(ies) (migrated $annotations annotations, $bookmarks bookmarks, $collections collections)';
+  }
+
+  @override
+  String readerDuplicatesCandidateMeta(
+    String size,
+    int percent,
+    int annotations,
+    int bookmarks,
+  ) {
+    return '$size · $percent% · $annotations notes · $bookmarks bookmarks';
+  }
+
+  @override
+  String get adminConfigInvalidNumber => 'Enter a valid number';
 }

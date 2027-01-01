@@ -165,15 +165,23 @@ class ThumbnailConsumerTest {
     }
 
     @Test
-    @DisplayName("WebP 图片应跳过缩略图生成")
-    void handle_withWebpImage_shouldSkip() throws IOException {
+    @DisplayName("WebP 图片应触发缩略图生成而非被异常跳过")
+    void handle_withWebpImage_shouldGenerateThumbnail() throws IOException {
         FileUploadedEvent event = createEvent("avatar.webp", "image/webp");
+        when(photoSourceFileService.stageReadable(any(), any())).thenReturn(stageJpeg());
+        when(photoThumbnailService.generateAndStoreFile(
+                any(), any(), any(Path.class), any()
+        )).thenReturn(UUID.randomUUID());
 
         thumbnailConsumer.handle(event, createMessage(), channel);
 
-        verify(photoThumbnailService, never()).generateAndStoreFile(
-                any(), any(), any(), any()
+        verify(photoThumbnailService).generateAndStoreFile(
+                eq(event.ownerUserId()),
+                eq(event.fileNodeId()),
+                any(Path.class),
+                eq("photo.jpg")
         );
+        verify(taskTracker, never()).handleFailure(any(), any(), any(), any(), any());
         verify(channel).basicAck(1L, false);
     }
 
@@ -187,6 +195,7 @@ class ThumbnailConsumerTest {
         verify(photoThumbnailService, never()).generateAndStoreFile(
                 any(), any(), any(), any()
         );
+        verify(taskTracker, never()).handleFailure(any(), any(), any(), any(), any());
         verify(channel).basicAck(1L, false);
     }
 
@@ -200,6 +209,7 @@ class ThumbnailConsumerTest {
         verify(photoThumbnailService, never()).generateAndStoreFile(
                 any(), any(), any(), any()
         );
+        verify(taskTracker, never()).handleFailure(any(), any(), any(), any(), any());
         verify(channel).basicAck(1L, false);
     }
 

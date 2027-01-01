@@ -831,12 +831,89 @@ class _AdminConfigEditorSheet extends StatefulWidget {
 }
 
 class _AdminConfigEditorSheetState extends State<_AdminConfigEditorSheet> {
+  static const int _bytesPerMb = 1024 * 1024;
+  static const int _bytesPerGb = 1024 * 1024 * 1024;
+
   late final TextEditingController _controller;
+  String? _validationError;
+
+  bool get _isBytesConfig =>
+      widget.item.key.endsWith('_bytes') ||
+      widget.item.key.endsWith('Bytes') ||
+      widget.item.key.endsWith('.bytes');
+
+  bool get _useGbUnit =>
+      _isBytesConfig &&
+      (widget.item.key.contains('quota') ||
+          widget.item.key.contains('max_file_size') ||
+          widget.item.key.contains('storage'));
+
+  bool get _isIntegerType => widget.item.valueType.toUpperCase() == 'INTEGER';
+
+  bool get _isNumberType =>
+      _isIntegerType || widget.item.valueType.toUpperCase() == 'NUMBER';
+
+  String _initialDisplayValue() {
+    final raw = widget.item.value.trim();
+    if (!_isBytesConfig) return widget.item.value;
+    final parsed = num.tryParse(raw);
+    if (parsed == null || !parsed.isFinite) return widget.item.value;
+    final divisor = _useGbUnit ? _bytesPerGb : _bytesPerMb;
+    final scaled = parsed / divisor;
+    return scaled == scaled.roundToDouble()
+        ? scaled.round().toString()
+        : scaled.toStringAsFixed(2);
+  }
+
+  String? _buildSubmittedValue() {
+    final raw = _controller.text.trim();
+    if (widget.item.allowedValues.isNotEmpty) {
+      return raw;
+    }
+    if (_isBytesConfig) {
+      final parsed = double.tryParse(raw);
+      if (parsed == null || !parsed.isFinite || parsed < 0) {
+        setState(() => _validationError = widget.l10n.adminConfigInvalidNumber);
+        return null;
+      }
+      final multiplier = _useGbUnit ? _bytesPerGb : _bytesPerMb;
+      return (parsed * multiplier).round().toString();
+    }
+    if (_isIntegerType) {
+      final parsed = int.tryParse(raw);
+      if (parsed == null) {
+        setState(() => _validationError = widget.l10n.adminConfigInvalidNumber);
+        return null;
+      }
+      return parsed.toString();
+    }
+    if (_isNumberType) {
+      final parsed = double.tryParse(raw);
+      if (parsed == null || !parsed.isFinite) {
+        setState(() => _validationError = widget.l10n.adminConfigInvalidNumber);
+        return null;
+      }
+      return raw;
+    }
+    return _controller.text;
+  }
+
+  void _submit() {
+    final value = _buildSubmittedValue();
+    if (value == null) return;
+    Navigator.of(context).pop(value);
+  }
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.item.value);
+    final initial =
+        widget.item.allowedValues.isNotEmpty
+            ? (widget.item.allowedValues.contains(widget.item.value)
+                ? widget.item.value
+                : widget.item.allowedValues.first)
+            : _initialDisplayValue();
+    _controller = TextEditingController(text: initial);
   }
 
   @override
@@ -937,38 +1014,64 @@ class _AdminConfigEditorSheetState extends State<_AdminConfigEditorSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              keyboardType:
-                  item.valueType.toUpperCase() == 'INTEGER' ||
-                          item.valueType.toUpperCase() == 'NUMBER'
-                      ? TextInputType.number
-                      : TextInputType.text,
-              style: TextStyle(
-                color: tb.panelInk,
-                fontFamily: AppTypography.monoFamily,
-                fontFamilyFallback: AppTypography.monoFamilyFallback,
-                fontSize: AppTypography.bodyLarge,
+            if (item.allowedValues.isNotEmpty)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final candidate in item.allowedValues)
+                    ChoiceChip(
+                      label: Text(candidate),
+                      selected: _controller.text == candidate,
+                      onSelected: (_) {
+                        setState(() {
+                          _controller.text = candidate;
+                          _validationError = null;
+                        });
+                      },
+                    ),
+                ],
+              )
+            else
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                keyboardType:
+                    _isBytesConfig || _isNumberType
+                        ? const TextInputType.numberWithOptions(decimal: true)
+                        : TextInputType.text,
+                onChanged: (_) {
+                  if (_validationError != null) {
+                    setState(() => _validationError = null);
+                  }
+                },
+                style: TextStyle(
+                  color: tb.panelInk,
+                  fontFamily: AppTypography.monoFamily,
+                  fontFamilyFallback: AppTypography.monoFamilyFallback,
+                  fontSize: AppTypography.bodyLarge,
+                ),
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: env.surfaceTint,
+                  suffixText:
+                      _isBytesConfig ? (_useGbUnit ? 'GB' : 'MB') : null,
+                  errorText: _validationError,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: tb.line2),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: tb.progAccent, width: 1.5),
+                  ),
+                ),
+                onSubmitted: (_) => _submit(),
               ),
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: env.surfaceTint,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: tb.line2),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: tb.progAccent, width: 1.5),
-                ),
-              ),
-              onSubmitted: (value) => Navigator.of(context).pop(value),
-            ),
             const SizedBox(height: 18),
             Row(
               mainAxisAlignment:
@@ -986,7 +1089,7 @@ class _AdminConfigEditorSheetState extends State<_AdminConfigEditorSheet> {
                     label: l10n.coreSave,
                     tone: _AdminPillButtonTone.primary,
                     compact: false,
-                    onTap: () => Navigator.of(context).pop(_controller.text),
+                    onTap: _submit,
                   ),
                 ] else ...[
                   Expanded(
@@ -1015,7 +1118,7 @@ class _AdminConfigEditorSheetState extends State<_AdminConfigEditorSheet> {
                   Expanded(
                     child: MobilePressable(
                       semanticLabel: l10n.coreSave,
-                      onTap: () => Navigator.of(context).pop(_controller.text),
+                      onTap: _submit,
                       child: Container(
                         height: 44,
                         alignment: Alignment.center,

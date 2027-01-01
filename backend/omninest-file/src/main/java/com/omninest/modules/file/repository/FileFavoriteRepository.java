@@ -16,9 +16,9 @@ public interface FileFavoriteRepository extends JpaRepository<FileFavorite, UUID
     List<FileFavorite> findByOwnerUserIdOrderByCreatedAtDesc(UUID ownerUserId);
 
     /**
-     * 分页查询收藏的文件节点 ID，只看未删除节点。
+     * 分页查询收藏的文件节点 ID，在数据库侧过滤软删除节点及无权访问的空间节点。
      *
-     * <p>删除过滤必须留在查询里：先分页再在内存里剔除软删除节点，会让单页条数
+     * <p>删除与空间可见性过滤必须留在查询里：先分页再在内存里剔除，会让单页条数
      * 少于 size、总数虚高，翻到后面出现整页空白。</p>
      */
     @Query("""
@@ -27,9 +27,15 @@ public interface FileFavoriteRepository extends JpaRepository<FileFavorite, UUID
               and f.fileNode.deleted = false
               and (f.fileNode.sourceType is null
                    or f.fileNode.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
+              and ((f.fileNode.spaceType = com.omninest.modules.file.domain.SpaceType.SHARED and :includeShared = true)
+                   or (f.fileNode.spaceType <> com.omninest.modules.file.domain.SpaceType.SHARED
+                       and f.fileNode.ownerUserId = :ownerUserId))
             order by f.createdAt desc
             """)
-    Page<UUID> findFavoriteNodeIds(@Param("ownerUserId") UUID ownerUserId, Pageable pageable);
+    Page<UUID> findFavoriteNodeIds(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("includeShared") boolean includeShared,
+            Pageable pageable);
 
     Optional<FileFavorite> findByOwnerUserIdAndFileNode_Id(UUID ownerUserId, UUID fileNodeId);
 

@@ -3,6 +3,8 @@ package com.omninest.modules.integration.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.omninest.common.security.CredentialCipher;
@@ -13,7 +15,10 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 
 /**
@@ -71,7 +76,7 @@ class IntegrationAccountServiceTest {
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.empty());
         when(repository.saveAndFlush(any(IntegrationAccount.class)))
-                .thenThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(
+                .thenThrow(new ObjectOptimisticLockingFailureException(
                         IntegrationAccount.class, "1"))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         CredentialCipher credentialCipher = mock(CredentialCipher.class);
@@ -97,5 +102,12 @@ class IntegrationAccountServiceTest {
         );
 
         assertThat(saved.ownerUserId()).isEqualTo(OWNER_ID);
+        // 每次冲突重试必须在独立 REQUIRES_NEW 事务中执行，防止污染外层事务为 rollback-only。
+        ArgumentCaptor<TransactionDefinition> definitionCaptor =
+                ArgumentCaptor.forClass(TransactionDefinition.class);
+        verify(transactionManager, times(2)).getTransaction(definitionCaptor.capture());
+        assertThat(definitionCaptor.getAllValues())
+                .allSatisfy(definition -> assertThat(definition.getPropagationBehavior())
+                        .isEqualTo(TransactionDefinition.PROPAGATION_REQUIRES_NEW));
     }
 }

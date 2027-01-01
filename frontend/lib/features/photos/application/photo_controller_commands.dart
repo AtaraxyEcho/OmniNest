@@ -6,8 +6,30 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   int _refreshGeneration = 0;
   bool _listRefreshSuperseded = false;
   Future<bool>? _importRefreshInFlight;
+  final Map<String, Future<Object?>> _inFlightMutations = {};
   PhotoImportNotice? _lastImportNotice;
   String? _lastImportDetail;
+
+  /// 同键写操作串行/去重锁：防止双击或并发触发重复破坏性照片库变更。
+  Future<T> _runPhotoMutation<T>(String key, Future<T> Function() action) {
+    final existing = _inFlightMutations[key];
+    if (existing != null) {
+      return existing.then((value) => value as T);
+    }
+    late final Future<T> future;
+    future =
+        (() async {
+          try {
+            return await action();
+          } finally {
+            if (identical(_inFlightMutations[key], future)) {
+              _inFlightMutations.remove(key);
+            }
+          }
+        })();
+    _inFlightMutations[key] = future;
+    return future;
+  }
 
   /// 最近一次导入后台任务的终态错误，供导入入口显示准确反馈。
   PhotoImportNotice? get lastImportNotice => _lastImportNotice;
@@ -344,48 +366,55 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   }
 
   /// 将照片移入回收站。
-  Future<void> movePhotoToTrash(String photoId) async {
-    try {
-      await _repo.movePhotoToTrash(photoId);
-      if (!ref.mounted) return;
-      final removed = <String>{photoId};
-      _removePhotosOptimistically(removed);
-      _syncDesktopPagedPhotoViews(removedPhotoIds: removed);
-      await refresh();
-      if (!ref.mounted) return;
-      await loadTrashPage(force: true);
-    } on Exception catch (e) {
-      if (ref.mounted) {
-        _setError(userFacingErrorText(e));
+  Future<void> movePhotoToTrash(String photoId) {
+    return _runPhotoMutation('trash:$photoId', () async {
+      try {
+        await _repo.movePhotoToTrash(photoId);
+        if (!ref.mounted) return;
+        final removed = <String>{photoId};
+        _removePhotosOptimistically(removed);
+        _syncDesktopPagedPhotoViews(removedPhotoIds: removed);
+        await refresh();
+        if (!ref.mounted) return;
+        await loadTrashPage(force: true);
+      } on Exception catch (e) {
+        if (ref.mounted) {
+          _setError(userFacingErrorText(e));
+        }
+        rethrow;
       }
-      rethrow;
-    }
+    });
   }
 
   /// 批量将照片移入回收站，并清空多选状态。
-  Future<void> movePhotosToTrash(List<String> photoIds) async {
-    try {
-      await _repo.movePhotosToTrash(photoIds);
-      if (!ref.mounted) return;
-      final removed = photoIds.toSet();
-      _removePhotosOptimistically(removed);
-      _syncDesktopPagedPhotoViews(removedPhotoIds: removed);
-      await refresh();
-      if (!ref.mounted) return;
-      await loadTrashPage(force: true);
-      if (!ref.mounted) return;
-      final current = state.asData?.value;
-      if (current != null) {
-        state = AsyncData(
-          current.copyWith(isSelectionMode: false, selectedPhotoIds: const {}),
-        );
+  Future<void> movePhotosToTrash(List<String> photoIds) {
+    return _runPhotoMutation('trashBatch', () async {
+      try {
+        await _repo.movePhotosToTrash(photoIds);
+        if (!ref.mounted) return;
+        final removed = photoIds.toSet();
+        _removePhotosOptimistically(removed);
+        _syncDesktopPagedPhotoViews(removedPhotoIds: removed);
+        await refresh();
+        if (!ref.mounted) return;
+        await loadTrashPage(force: true);
+        if (!ref.mounted) return;
+        final current = state.asData?.value;
+        if (current != null) {
+          state = AsyncData(
+            current.copyWith(
+              isSelectionMode: false,
+              selectedPhotoIds: const {},
+            ),
+          );
+        }
+      } on Exception catch (error) {
+        if (ref.mounted) {
+          _setError(userFacingErrorText(error));
+        }
+        rethrow;
       }
-    } on Exception catch (error) {
-      if (ref.mounted) {
-        _setError(userFacingErrorText(error));
-      }
-      rethrow;
-    }
+    });
   }
 
   /// 加载回收站分页数据。
@@ -528,60 +557,63 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   }
 
   /// 创建相册
-  Future<PhotoAlbum> createAlbum({
-    required String name,
-    String? description,
-  }) async {
-    try {
-      final album = await _repo.createAlbum(
-        name: name,
-        description: description,
-      );
-      if (!ref.mounted) return album;
-      _syncDesktopPagedPhotoViews(invalidateAlbums: true);
-      await refresh();
-      return album;
-    } on Exception catch (e) {
-      if (ref.mounted) {
-        _setError(userFacingErrorText(e));
+  Future<PhotoAlbum> createAlbum({required String name, String? description}) {
+    return _runPhotoMutation('createAlbum:${name.trim()}', () async {
+      try {
+        final album = await _repo.createAlbum(
+          name: name,
+          description: description,
+        );
+        if (!ref.mounted) return album;
+        _syncDesktopPagedPhotoViews(invalidateAlbums: true);
+        await refresh();
+        return album;
+      } on Exception catch (e) {
+        if (ref.mounted) {
+          _setError(userFacingErrorText(e));
+        }
+        rethrow;
       }
-      rethrow;
-    }
+    });
   }
 
   /// 删除相册
-  Future<void> deleteAlbum(String albumId) async {
-    try {
-      await _repo.deleteAlbum(albumId);
-      if (!ref.mounted) return;
-      _syncDesktopPagedPhotoViews(invalidateAlbums: true);
-      await refresh();
-    } on Exception catch (e) {
-      if (ref.mounted) {
-        _setError(userFacingErrorText(e));
+  Future<void> deleteAlbum(String albumId) {
+    return _runPhotoMutation('deleteAlbum:$albumId', () async {
+      try {
+        await _repo.deleteAlbum(albumId);
+        if (!ref.mounted) return;
+        _syncDesktopPagedPhotoViews(invalidateAlbums: true);
+        await refresh();
+      } on Exception catch (e) {
+        if (ref.mounted) {
+          _setError(userFacingErrorText(e));
+        }
+        rethrow;
       }
-      rethrow;
-    }
+    });
   }
 
   /// 添加照片到相册
   Future<void> addPhotosToAlbum({
     required String albumId,
     required List<String> photoIds,
-  }) async {
-    try {
-      await _repo.addPhotosToAlbum(albumId: albumId, photoIds: photoIds);
-      if (!ref.mounted) return;
-      _syncDesktopPagedPhotoViews(invalidateAlbums: true);
-      await refresh();
-      if (!ref.mounted) return;
-      ref.invalidate(photoAlbumDetailProvider(albumId));
-    } on Exception catch (e) {
-      if (ref.mounted) {
-        _setError(userFacingErrorText(e));
+  }) {
+    return _runPhotoMutation('addPhotosToAlbum:$albumId', () async {
+      try {
+        await _repo.addPhotosToAlbum(albumId: albumId, photoIds: photoIds);
+        if (!ref.mounted) return;
+        _syncDesktopPagedPhotoViews(invalidateAlbums: true);
+        await refresh();
+        if (!ref.mounted) return;
+        ref.invalidate(photoAlbumDetailProvider(albumId));
+      } on Exception catch (e) {
+        if (ref.mounted) {
+          _setError(userFacingErrorText(e));
+        }
+        rethrow;
       }
-      rethrow;
-    }
+    });
   }
 
   /// 分页获取相册列表（用于选择对话框）
@@ -862,23 +894,25 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   }
 
   /// 从回收站恢复照片。
-  Future<void> restorePhotoFromTrash(String photoId) async {
-    try {
-      await _repo.restorePhoto(photoId);
-      if (!ref.mounted) return;
-      _syncDesktopPagedPhotoViews(refreshLists: true);
-      await refresh();
-      if (!ref.mounted) return;
-      await loadTrashPage(force: true);
-    } on Exception catch (e) {
-      if (!ref.mounted) rethrow;
-      if (_isPhotoTrashGoneError(e)) {
-        _removePhotosFromTrash(<String>{photoId});
-        unawaited(loadTrashPage(force: true));
+  Future<void> restorePhotoFromTrash(String photoId) {
+    return _runPhotoMutation('restoreTrash:$photoId', () async {
+      try {
+        await _repo.restorePhoto(photoId);
+        if (!ref.mounted) return;
+        _syncDesktopPagedPhotoViews(refreshLists: true);
+        await refresh();
+        if (!ref.mounted) return;
+        await loadTrashPage(force: true);
+      } on Exception catch (e) {
+        if (!ref.mounted) rethrow;
+        if (_isPhotoTrashGoneError(e)) {
+          _removePhotosFromTrash(<String>{photoId});
+          unawaited(loadTrashPage(force: true));
+        }
+        _setError(userFacingErrorText(e));
+        rethrow;
       }
-      _setError(userFacingErrorText(e));
-      rethrow;
-    }
+    });
   }
 
   /// 永久删除回收站中的照片。
@@ -888,56 +922,60 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   Future<TaskSubmission> purgePhotoFromTrash(
     String photoId, {
     bool cascade = false,
-  }) async {
-    try {
-      final submission = await _repo.purgePhoto(photoId, cascade: cascade);
-      if (!ref.mounted) return submission;
-      ref.invalidate(activeTaskSummaryProvider);
-      unawaited(ref.read(taskListProvider.notifier).load());
-      _removePhotosFromTrash(<String>{photoId});
-      unawaited(ref.read(photoDashboardProvider.notifier).reload());
-      return submission;
-    } on Exception catch (e) {
-      if (!ref.mounted) rethrow;
-      if (_isPhotoTrashGoneError(e)) {
+  }) {
+    return _runPhotoMutation('purgeTrash:$photoId', () async {
+      try {
+        final submission = await _repo.purgePhoto(photoId, cascade: cascade);
+        if (!ref.mounted) return submission;
+        ref.invalidate(activeTaskSummaryProvider);
+        unawaited(ref.read(taskListProvider.notifier).load());
         _removePhotosFromTrash(<String>{photoId});
-        unawaited(loadTrashPage(force: true));
+        unawaited(ref.read(photoDashboardProvider.notifier).reload());
+        return submission;
+      } on Exception catch (e) {
+        if (!ref.mounted) rethrow;
+        if (_isPhotoTrashGoneError(e)) {
+          _removePhotosFromTrash(<String>{photoId});
+          unawaited(loadTrashPage(force: true));
+        }
+        _setError(userFacingErrorText(e));
+        rethrow;
       }
-      _setError(userFacingErrorText(e));
-      rethrow;
-    }
+    });
   }
 
   /// 清空回收站。
-  Future<TaskSubmission> purgeTrash() async {
-    try {
-      final submission = await _repo.purgeTrash();
-      if (!ref.mounted) return submission;
-      ref.invalidate(activeTaskSummaryProvider);
-      unawaited(ref.read(taskListProvider.notifier).load());
-      final current = state.asData?.value;
-      if (current != null && current.trashPhotos.isNotEmpty) {
-        _removePhotosFromTrash(
-          current.trashPhotos.map((photo) => photo.id).toSet(),
-        );
-      } else {
-        state = AsyncData(
-          (state.asData?.value ?? PhotoCenterState.empty()).copyWith(
-            trashPhotos: const [],
-            trashTotalElements: 0,
-          ),
-        );
+  Future<TaskSubmission> purgeTrash() {
+    return _runPhotoMutation('purgeAllTrash', () async {
+      try {
+        final submission = await _repo.purgeTrash();
+        if (!ref.mounted) return submission;
+        ref.invalidate(activeTaskSummaryProvider);
+        unawaited(ref.read(taskListProvider.notifier).load());
+        final current = state.asData?.value;
+        if (current != null && current.trashPhotos.isNotEmpty) {
+          _removePhotosFromTrash(
+            current.trashPhotos.map((photo) => photo.id).toSet(),
+          );
+        } else {
+          state = AsyncData(
+            (state.asData?.value ?? PhotoCenterState.empty()).copyWith(
+              trashPhotos: const [],
+              trashTotalElements: 0,
+            ),
+          );
+        }
+        unawaited(ref.read(photoDashboardProvider.notifier).reload());
+        return submission;
+      } on Exception catch (e) {
+        if (!ref.mounted) rethrow;
+        if (_isPhotoTrashGoneError(e)) {
+          unawaited(loadTrashPage(force: true));
+        }
+        _setError(userFacingErrorText(e));
+        rethrow;
       }
-      unawaited(ref.read(photoDashboardProvider.notifier).reload());
-      return submission;
-    } on Exception catch (e) {
-      if (!ref.mounted) rethrow;
-      if (_isPhotoTrashGoneError(e)) {
-        unawaited(loadTrashPage(force: true));
-      }
-      _setError(userFacingErrorText(e));
-      rethrow;
-    }
+    });
   }
 
   /// 后端回收站中已不存在该照片（任务已落库删除，或重复提交）。

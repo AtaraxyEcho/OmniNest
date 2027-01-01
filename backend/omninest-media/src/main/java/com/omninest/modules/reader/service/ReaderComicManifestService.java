@@ -36,6 +36,7 @@ import com.omninest.modules.task.domain.TaskStatus;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -45,14 +46,16 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.zip.ZipException;
-import java.util.zip.ZipInputStream;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -1094,24 +1097,58 @@ public class ReaderComicManifestService {
 
     private ReaderExtractedMetadata readComicInfoMetadata(StagedArchive stagedArchive, Charset entryCharset)
             throws IOException {
+        final long maxComicInfoBytes = 128L * 1024L;
+        ZipFile randomAccessZip = stagedArchive.openZipFile(entryCharset);
+        if (randomAccessZip != null) {
+            // 真实暂存文件走 ZipFile 中央目录随机定位，接入 archiveSafetyPolicy 防范全包顺序解压与 Zip Bomb。
+            try (ZipFile zipFile = randomAccessZip) {
+                archiveSafetyPolicy.validateZipFile(zipFile);
+                Enumeration<? extends ZipEntry> entries = zipFile.entries();
+                while (entries.hasMoreElements()) {
+                    ZipEntry entry = entries.nextElement();
+                    if (entry.isDirectory() || !isComicInfoEntry(entry.getName())) {
+                        continue;
+                    }
+                    ReaderArchiveSafetyPolicy.ArchiveReadSession session = archiveSafetyPolicy.newReadSession();
+                    try (InputStream raw = zipFile.getInputStream(entry);
+                         InputStream guarded = session == null
+                                 ? raw
+                                 : archiveSafetyPolicy.wrapEntryStream(
+                                         raw, entry, session.beginRandomAccessRead(entry, maxComicInfoBytes))) {
+                        byte[] bytes = guarded.readNBytes((int) maxComicInfoBytes);
+                        return ReaderMetadataSanitizer.parseComicInfoXml(decodeXmlWithFallback(bytes));
+                    }
+                }
+            }
+            return null;
+        }
+        // 仅提供字节流的降级路径（如纯流测试替身）仍受条目守卫与 128KB 读取上限约束。
+        ReaderArchiveSafetyPolicy.ArchiveReadSession session = archiveSafetyPolicy.newReadSession();
         try (ZipInputStream zip = new ZipInputStream(stagedArchive.openStream(), entryCharset)) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
-                if (entry.isDirectory()) {
+                if (entry.isDirectory() || !isComicInfoEntry(entry.getName())) {
                     continue;
                 }
-                String name = entry.getName().replace('\\', '/');
-                int slash = name.lastIndexOf('/');
-                String baseName = slash < 0 ? name : name.substring(slash + 1);
-                if (!"comicinfo.xml".equalsIgnoreCase(baseName)) {
-                    continue;
-                }
-                byte[] bytes = zip.readNBytes(128 * 1024);
-                String xml = decodeXmlWithFallback(bytes);
-                return ReaderMetadataSanitizer.parseComicInfoXml(xml);
+                InputStream readable = session == null
+                        ? zip
+                        : archiveSafetyPolicy.wrapEntryStream(
+                                zip, entry, session.beginEntry(entry, maxComicInfoBytes));
+                byte[] bytes = readable.readNBytes((int) maxComicInfoBytes);
+                return ReaderMetadataSanitizer.parseComicInfoXml(decodeXmlWithFallback(bytes));
             }
         }
         return null;
+    }
+
+    private static boolean isComicInfoEntry(String rawName) {
+        if (rawName == null || rawName.isBlank()) {
+            return false;
+        }
+        String name = rawName.replace('\\', '/');
+        int slash = name.lastIndexOf('/');
+        String baseName = slash < 0 ? name : name.substring(slash + 1);
+        return "comicinfo.xml".equalsIgnoreCase(baseName);
     }
 
     private String decodeXmlWithFallback(byte[] bytes) {

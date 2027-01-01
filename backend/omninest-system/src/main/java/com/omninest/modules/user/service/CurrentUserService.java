@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
@@ -169,9 +170,18 @@ public class CurrentUserService implements UserProfileCacheEvictor {
         String newPasswordHash = passwordEncoder.encode(newPassword);
 
         UUID currentSessionId = currentUserContext.currentSessionId();
+        String expectedPasswordHash = snapshot.getPasswordHash();
         transactionTemplate.executeWithoutResult(status -> {
             AuthUser managed = authUserRepository.findById(userId)
                     .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "当前用户不存在"));
+            // BCrypt 计算在事务外耗时数百毫秒，提交前必须重验账户状态与原密码哈希，
+            // 防止并发停用或管理员重置密码后的 TOCTOU 覆盖。
+            if (!UserStatus.ACTIVE.getValue().equals(managed.getStatus())) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, "当前用户不可用");
+            }
+            if (!Objects.equals(expectedPasswordHash, managed.getPasswordHash())) {
+                throw new BusinessException(ErrorCode.CONFLICT, "账户密码已发生变更，请重新操作");
+            }
             managed.setPasswordHash(newPasswordHash);
             authUserRepository.save(managed);
             // 提交后再淘汰：提交前淘汰会被并发的 /me 读到旧行并重新回填缓存。

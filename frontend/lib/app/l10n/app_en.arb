@@ -9185,5 +9185,136 @@
   "videoSubtitleBgNone": "None",
   "videoSubtitleBgTranslucent": "Dim",
   "videoSubtitleBgSolid": "Solid",
-  "videoAutoplayNext": "Auto-play next episode"
+  "videoAutoplayNext": "Auto-play next episode",
+  "accountEntryBackdropDefaultSubtitle": "Wallpaper & ambience",
+  "accountEntryBackdropActiveSubtitle": "Active · {title}",
+  "@accountEntryBackdropActiveSubtitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "photosInspectorDetailsTitle": "DETAILS",
+  "photosInspectorAddedAt": "Added",
+  "photosInspectorFormatAndSize": "Format & size",
+  "photosInspectorCoordsCopied": "Coordinates copied",
+  "readerOpdsSectionTitle": "OPDS External Readers",
+  "readerOpdsEnabledBadge": "Enabled",
+  "readerOpdsDisabledBadge": "Disabled by default (enable reader.opds.enabled in System Config)",
+  "readerOpdsGenerateToken": "Generate token",
+  "readerOpdsDialogCreateTitle": "Generate OPDS App Token",
+  "readerOpdsDialogCreateDesc": "This token grants read-only HTTP Basic access for KOReader, Moon+ Reader, Panels, and other OPDS clients without exposing your account password.",
+  "readerOpdsClientLabel": "Device or client name",
+  "readerOpdsClientHint": "e.g. Kindle KOReader / iPad Panels",
+  "readerOpdsValidDaysLabel": "Valid days (blank for no expiry)",
+  "readerOpdsTokenCreatedTitle": "Token Created (Shown Once)",
+  "readerOpdsTokenCreatedDesc": "Copy this token now as the HTTP Basic password for your OPDS client (username is your account). It cannot be viewed again after closing.",
+  "readerOpdsCopyToken": "Copy token",
+  "readerOpdsTokenSavedAck": "I have saved it",
+  "readerOpdsCopiedFeedback": "Copied {label}",
+  "@readerOpdsCopiedFeedback": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "readerOpdsTokenLabel": "OPDS token",
+  "readerOpdsRevokedFeedback": "Revoked token \"{label}\"",
+  "@readerOpdsRevokedFeedback": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "readerOpdsEndpoint12Label": "OPDS 1.2 (Atom XML · KOReader / Moon+)",
+  "readerOpdsEndpoint20Label": "OPDS 2.0 (JSON · Thorium / Panels)",
+  "readerOpdsEndpoint12CopyLabel": "OPDS 1.2 URL",
+  "readerOpdsEndpoint20CopyLabel": "OPDS 2.0 URL",
+  "readerOpdsCopyUrlTooltip": "Copy URL",
+  "readerOpdsEmptyTokens": "No OPDS tokens yet. Click Generate token above to issue a dedicated read-only credential.",
+  "readerOpdsTokenPrefixMeta": "Prefix {prefix}... · {usage}",
+  "@readerOpdsTokenPrefixMeta": {
+    "placeholders": {
+      "prefix": {
+        "type": "String"
+      },
+      "usage": {
+        "type": "String"
+      }
+    }
+  },
+  "readerOpdsLastUsedAt": "Last used {date}",
+  "@readerOpdsLastUsedAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "readerOpdsNeverUsed": "Never used",
+  "readerOpdsRevokeAction": "Revoke",
+  "readerDuplicatesTitle": "Duplicate Audit ({count})",
+  "@readerDuplicatesTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerDuplicatesRescan": "Rescan",
+  "readerDuplicatesMigrateNotes": "Migrate annotations, bookmarks, and collections",
+  "readerDuplicatesDeleteSources": "Also delete source files of redundant copies",
+  "readerDuplicatesEmpty": "No cross-format or matching-ISBN duplicates detected.",
+  "readerDuplicatesMatchIsbn": "Same ISBN",
+  "readerDuplicatesMatchTitleAuthor": "Same Title & Author",
+  "readerDuplicatesMerging": "Merging...",
+  "readerDuplicatesKeepAndMerge": "Keep Selected & Merge",
+  "readerDuplicatesConfirmDeleteTitle": "Merge and permanently delete source files?",
+  "readerDuplicatesConfirmDeleteBody": "Keep the selected copy and permanently delete {count} redundant source file(s) from storage (cannot be undone). Continue?",
+  "@readerDuplicatesConfirmDeleteBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerDuplicatesConfirmDeleteAction": "Merge & Delete",
+  "readerDuplicatesMergedFeedback": "Merged {removed} copy(ies) (migrated {annotations} annotations, {bookmarks} bookmarks, {collections} collections)",
+  "@readerDuplicatesMergedFeedback": {
+    "placeholders": {
+      "removed": {
+        "type": "int"
+      },
+      "annotations": {
+        "type": "int"
+      },
+      "bookmarks": {
+        "type": "int"
+      },
+      "collections": {
+        "type": "int"
+      }
+    }
+  },
+  "readerDuplicatesCandidateMeta": "{size} · {percent}% · {annotations} notes · {bookmarks} bookmarks",
+  "@readerDuplicatesCandidateMeta": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      },
+      "annotations": {
+        "type": "int"
+      },
+      "bookmarks": {
+        "type": "int"
+      }
+    }
+  },
+  "adminConfigInvalidNumber": "Enter a valid number"
 }

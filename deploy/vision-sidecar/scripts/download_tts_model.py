@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
 import json
 import os
 import platform
@@ -67,7 +68,48 @@ def _host_has_fast_int8_simd() -> bool:
     return False
 
 
+def _verify_sha256(file_path: str, expected_hex: str) -> None:
+    """校验已下载文件的 SHA-256 摘要，不匹配时立即抛出异常阻止原子替换。"""
+    normalized = expected_hex.strip().lower()
+    if len(normalized) != 64 or any(c not in "0123456789abcdef" for c in normalized):
+        raise ValueError(f"无效的 SHA-256 摘要格式: {expected_hex!r}")
+    digest = hashlib.sha256()
+    with open(file_path, "rb") as handle:
+        while True:
+            chunk = handle.read(256 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    actual = digest.hexdigest().lower()
+    if actual != normalized:
+        raise RuntimeError(
+            f"文件 SHA-256 校验失败: {os.path.basename(file_path)} "
+            f"(expected={normalized}, actual={actual})"
+        )
+
+
+def _load_sha256_manifest(manifest_path: str) -> dict[str, str]:
+    if not manifest_path:
+        return {}
+    with open(manifest_path, "r", encoding="utf-8") as handle:
+        raw = json.load(handle)
+    if not isinstance(raw, dict):
+        raise ValueError("SHA-256 清单必须是 JSON 对象（文件名 -> 十六进制摘要）")
+    return {str(k): str(v).strip().lower() for k, v in raw.items() if str(v).strip()}
+
+
+def _verify_staging_manifest(staging_dir: str, manifest: dict[str, str], required_files: tuple[str, ...]) -> None:
+    if not manifest:
+        return
+    for filename in required_files:
+        expected = manifest.get(filename)
+        if expected:
+            _verify_sha256(os.path.join(staging_dir, filename), expected)
+
+
 def _download_file(url: str, dest_path: str, show_progress: bool = False) -> None:
+    if not url.lower().startswith("https://"):
+        raise ValueError(f"模型下载地址必须使用 https:// 协议: {url}")
     os.makedirs(os.path.dirname(dest_path), exist_ok=True)
     expected_total = 0
     downloaded = 0
@@ -210,7 +252,11 @@ def _atomic_swap_dir(staging_dir: str, final_dir: str) -> None:
         shutil.rmtree(backup_dir, ignore_errors=True)
 
 
-def _install_matcha(target_root: str, force: bool) -> None:
+def _install_matcha(
+    target_root: str,
+    force: bool,
+    sha256_manifest: dict[str, str] | None = None,
+) -> None:
     final_dir = os.path.join(target_root, MATCHA_SUBDIR)
     if not force and all(os.path.isfile(os.path.join(final_dir, f)) for f in MATCHA_REQUIRED_FILES):
         print(f"[OmniNest TTS] 极速 Matcha 模型已就绪: {final_dir}", flush=True)
@@ -242,6 +288,7 @@ def _install_matcha(target_root: str, force: bool) -> None:
         for filename in MATCHA_REQUIRED_FILES:
             if not os.path.isfile(os.path.join(staging_dir, filename)):
                 raise RuntimeError(f"Matcha 模型缺少必需文件: {filename}")
+        _verify_staging_manifest(staging_dir, sha256_manifest or {}, MATCHA_REQUIRED_FILES)
         _atomic_swap_dir(staging_dir, final_dir)
         print(f"[OmniNest TTS] 极速 Matcha 模型安装完成: {final_dir}", flush=True)
     except Exception:
@@ -250,7 +297,14 @@ def _install_matcha(target_root: str, force: bool) -> None:
         raise
 
 
-def _install_kokoro(target_root: str, precision: str, custom_url: str, force: bool) -> None:
+def _install_kokoro(
+    target_root: str,
+    precision: str,
+    custom_url: str,
+    force: bool,
+    expected_archive_sha256: str = "",
+    sha256_manifest: dict[str, str] | None = None,
+) -> None:
     use_int8 = (precision == "int8") or (precision == "auto" and _host_has_fast_int8_simd())
     model_file = "model.int8.onnx" if use_int8 else "model.onnx"
     repo = KOKORO_INT8_REPO if use_int8 else KOKORO_FP32_REPO
@@ -271,6 +325,8 @@ def _install_kokoro(target_root: str, precision: str, custom_url: str, force: bo
             with tempfile.TemporaryDirectory(prefix="omninest_kokoro_") as tmp:
                 archive = os.path.join(tmp, "kokoro.tar.bz2")
                 _download_file(custom_url, archive, show_progress=True)
+                if expected_archive_sha256:
+                    _verify_sha256(archive, expected_archive_sha256)
                 ext = os.path.join(tmp, "extracted")
                 os.makedirs(ext, exist_ok=True)
                 _safe_extract_tar(archive, ext)
@@ -323,6 +379,7 @@ def _install_kokoro(target_root: str, precision: str, custom_url: str, force: bo
         for filename in required:
             if not os.path.isfile(os.path.join(staging_dir, filename)):
                 raise RuntimeError(f"Kokoro 模型缺少必需文件: {filename}")
+        _verify_staging_manifest(staging_dir, sha256_manifest or {}, required)
         _atomic_swap_dir(staging_dir, final_dir)
         print(f"[OmniNest TTS] 高精 Kokoro ({model_file}) 安装完成: {final_dir}", flush=True)
     except Exception:
@@ -353,20 +410,33 @@ def main() -> int:
     parser.add_argument(
         "--url",
         default="",
-        help="可选：自定义 Kokoro 压缩包下载地址",
+        help="可选：自定义 Kokoro 压缩包下载地址（仅允许 https://）",
+    )
+    parser.add_argument(
+        "--sha256",
+        default="",
+        help="可选：自定义 --url 压缩包的预期 SHA-256 摘要（不匹配时拒绝安装）",
+    )
+    parser.add_argument(
+        "--sha256-manifest",
+        default="",
+        help="可选：模型必需文件 SHA-256 校验清单 JSON 路径（不匹配时拒绝安装）",
     )
     parser.add_argument("--force", action="store_true", help="已存在时强制重新下载覆盖")
     args = parser.parse_args()
 
+    manifest = _load_sha256_manifest(args.sha256_manifest.strip())
     os.makedirs(args.target_dir, exist_ok=True)
     if args.model in ("all", "matcha"):
-        _install_matcha(args.target_dir, force=args.force)
+        _install_matcha(args.target_dir, force=args.force, sha256_manifest=manifest)
     if args.model in ("all", "kokoro"):
         _install_kokoro(
             args.target_dir,
             precision=args.precision,
             custom_url=args.url.strip(),
             force=args.force,
+            expected_archive_sha256=args.sha256.strip(),
+            sha256_manifest=manifest,
         )
     return 0
 

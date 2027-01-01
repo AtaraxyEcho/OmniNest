@@ -40,6 +40,8 @@ extension FileBrowserUploadRuntime on FileBrowserController {
         );
       }
       sessionParts = partsInfo.parts;
+    } on _ConflictPurgeCancelled {
+      return;
     } on Object catch (error) {
       _recordActionError(FileOperation.resumeUpload, error);
       rethrow;
@@ -399,6 +401,8 @@ extension FileBrowserUploadRuntime on FileBrowserController {
   Future<void> _cancelUploadSessionQuietly(String uploadId) async {
     try {
       await _repository.cancelUploadSession(uploadId);
+    } on _ConflictPurgeCancelled {
+      return;
     } on Object catch (error) {
       devLog('取消已删除任务的服务端上传会话失败: $error');
     }
@@ -1165,11 +1169,21 @@ extension FileBrowserUploadActions on FileBrowserController {
       if (!uploadRef.mounted || _findLocalUploadTask(taskId) == null) {
         return;
       }
+      final cancelCompleter = Completer<void>();
       final purgeTask = await uploadRef
           .read(taskApiProvider)
           .waitForTerminal(
             submission.taskId,
             timeout: const Duration(minutes: 2),
+            checkCancelled: () {
+              if (!uploadRef.mounted || _findLocalUploadTask(taskId) == null) {
+                if (!cancelCompleter.isCompleted) {
+                  cancelCompleter.complete();
+                }
+                throw const _ConflictPurgeCancelled();
+              }
+            },
+            cancelSignal: cancelCompleter.future,
           );
       if (!uploadRef.mounted || _findLocalUploadTask(taskId) == null) {
         return;
@@ -1201,6 +1215,8 @@ extension FileBrowserUploadActions on FileBrowserController {
       if (result == _UploadFileResult.completed) {
         await _refreshAfterLocalUploadSettled();
       }
+    } on _ConflictPurgeCancelled {
+      return;
     } on Object catch (error) {
       if (!uploadRef.mounted) return;
       final currentTask = _findLocalUploadTask(taskId);
@@ -1237,6 +1253,8 @@ extension FileBrowserUploadActions on FileBrowserController {
         if (latest != null) {
           _emitState(latest.copyWith(sharedSpaceUsage: usage));
         }
+      } on _ConflictPurgeCancelled {
+        return;
       } on Object catch (error) {
         devLog('上传完成后刷新共享空间用量失败: $error');
       }
@@ -1374,4 +1392,8 @@ mixin _UploadQueueGuards on AsyncNotifier<FileBrowserState> {
   final Set<String> _cancelledLocalTaskIds = <String>{};
   final Set<String> _prePausedLocalTaskIds = <String>{};
   final Map<String, _ResumeTicket> _resumeTickets = <String, _ResumeTicket>{};
+}
+
+class _ConflictPurgeCancelled implements Exception {
+  const _ConflictPurgeCancelled();
 }

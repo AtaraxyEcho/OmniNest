@@ -41,6 +41,8 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
   /// 上传动作扩展访问任务轮询接口的出口；扩展不是 Notifier 子类，不能直接用 ref。
   Ref get uploadRef => ref;
 
+  bool _refreshingUploadQueueForBadge = false;
+
   Future<FileBrowserState> _awaitReady() => future;
 
   /// 文件仓储（展示层版本历史对话框直接读取）。
@@ -1594,17 +1596,30 @@ extension FileBrowserIntegrationActions on FileBrowserController {
   }
 
   Future<void> _refreshUploadQueueForBadge() async {
+    if (_refreshingUploadQueueForBadge) {
+      return;
+    }
     final current = _currentState;
     if (current == null) {
       return;
     }
+    _refreshingUploadQueueForBadge = true;
     try {
       final uploadQueue = await _repository.listUploadQueue();
-      _emitState(_liveOr(current).copyWith(uploadQueue: uploadQueue));
+      if (!uploadRef.mounted) {
+        return;
+      }
+      final live = _liveOr(current);
+      // 仅更新角标依赖的活跃队列，若当前正停留在上传队列分页视图则保留已有翻页元信息。
+      _emitState(live.copyWith(uploadQueue: uploadQueue));
     } on Exception {
       // 轮询失败不中断流程
+    } finally {
+      _refreshingUploadQueueForBadge = false;
     }
-    _startUploadQueuePolling();
+    if (uploadRef.mounted) {
+      _startUploadQueuePolling();
+    }
   }
 
   Future<void> cancelImportTask(ImportTask task) async {

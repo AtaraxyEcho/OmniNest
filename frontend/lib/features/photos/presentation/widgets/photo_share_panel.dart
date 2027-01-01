@@ -254,7 +254,7 @@ class _PhotoSharePanelState extends ConsumerState<PhotoSharePanel> {
         _creating = false;
       });
     } on Exception catch (error) {
-      if (!mounted) return;
+      if (!mounted || photoId != widget.photo.id) return;
       setState(() {
         _creating = false;
         _error = describeShareError(error);
@@ -295,7 +295,7 @@ class _PhotoSharePanelState extends ConsumerState<PhotoSharePanel> {
         _saving = false;
       });
     } on Exception catch (error) {
-      if (!mounted) return;
+      if (!mounted || photoId != widget.photo.id) return;
       setState(() {
         _saving = false;
         _error = describeUpdateError(error);
@@ -328,7 +328,7 @@ class _PhotoSharePanelState extends ConsumerState<PhotoSharePanel> {
           .read(photoCenterControllerProvider.notifier)
           .revokeAlbumShare(share.id);
     } on Exception catch (error) {
-      if (!mounted) return;
+      if (!mounted || photoId != widget.photo.id) return;
       setState(() {
         _saving = false;
         _error = describeUpdateError(error);
@@ -680,14 +680,15 @@ class _PhotoSharePanelState extends ConsumerState<PhotoSharePanel> {
   }
 
   Future<void> _openManageDialog() async {
+    final photoId = widget.photo.id;
     final controller = ref.read(photoCenterControllerProvider.notifier);
     List<PhotoShareLink> shares = [];
     try {
-      shares = await controller.listPhotoShares(widget.photo.id);
+      shares = await controller.listPhotoShares(photoId);
     } on Exception {
       // 管理入口加载失败时按空列表打开，可在对话框内重试撤销等操作
     }
-    if (!mounted) return;
+    if (!mounted || photoId != widget.photo.id) return;
     final result = await showPhotoShareDialog(
       context,
       title: AppLocalizations.of(context).photosSharePhoto,
@@ -699,10 +700,10 @@ class _PhotoSharePanelState extends ConsumerState<PhotoSharePanel> {
       onRevokeAll:
           () => ref
               .read(photoCenterControllerProvider.notifier)
-              .revokeAllPhotoShares(widget.photo.id),
+              .revokeAllPhotoShares(photoId),
       shareUrlOf: (share) => _buildShareUrl(share.token),
     );
-    if (!mounted) return;
+    if (!mounted || photoId != widget.photo.id) return;
     if (result == null) {
       // 对话框内可能已撤销或清空链接：重新加载，编辑位由剩余链接顶上。
       await _loadShareState();

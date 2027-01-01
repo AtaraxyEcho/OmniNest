@@ -7,6 +7,7 @@ import com.omninest.modules.file.service.FileDeletionService;
 import com.omninest.modules.file.service.FileMetadataQueryService;
 import com.omninest.modules.reader.domain.ReaderCollectionItem;
 import com.omninest.modules.reader.domain.ReaderItem;
+import com.omninest.modules.reader.domain.ReaderItemSource;
 import com.omninest.modules.reader.domain.ReaderProgress;
 import com.omninest.modules.reader.domain.ReaderReadingStatus;
 import com.omninest.modules.reader.dto.ReaderOpdsDtos.ReaderDuplicateCandidateDto;
@@ -17,6 +18,7 @@ import com.omninest.modules.reader.repository.ReaderAnnotationRepository;
 import com.omninest.modules.reader.repository.ReaderBookmarkRepository;
 import com.omninest.modules.reader.repository.ReaderCollectionItemRepository;
 import com.omninest.modules.reader.repository.ReaderItemRepository;
+import com.omninest.modules.reader.repository.ReaderItemSourceRepository;
 import com.omninest.modules.reader.repository.ReaderNoteRepository;
 import com.omninest.modules.reader.repository.ReaderProgressRepository;
 import java.util.ArrayList;
@@ -51,6 +53,7 @@ public class ReaderDuplicateService {
     private static final int MAX_SCAN_ITEMS = 2000;
 
     private final ReaderItemRepository itemRepository;
+    private final ReaderItemSourceRepository sourceRepository;
     private final ReaderProgressRepository progressRepository;
     private final ReaderAnnotationRepository annotationRepository;
     private final ReaderBookmarkRepository bookmarkRepository;
@@ -64,6 +67,7 @@ public class ReaderDuplicateService {
     @Autowired
     public ReaderDuplicateService(
             ReaderItemRepository itemRepository,
+            ReaderItemSourceRepository sourceRepository,
             ReaderProgressRepository progressRepository,
             ReaderAnnotationRepository annotationRepository,
             ReaderBookmarkRepository bookmarkRepository,
@@ -75,6 +79,7 @@ public class ReaderDuplicateService {
             TransactionTemplate transactionTemplate
     ) {
         this.itemRepository = itemRepository;
+        this.sourceRepository = sourceRepository;
         this.progressRepository = progressRepository;
         this.annotationRepository = annotationRepository;
         this.bookmarkRepository = bookmarkRepository;
@@ -95,7 +100,7 @@ public class ReaderDuplicateService {
             FileMetadataQueryService fileMetadataQueryService,
             ReaderItemService readerItemService
     ) {
-        this(itemRepository, progressRepository, annotationRepository, bookmarkRepository, null,
+        this(itemRepository, null, progressRepository, annotationRepository, bookmarkRepository, null,
                 collectionItemRepository, fileMetadataQueryService, readerItemService, null, null);
     }
 
@@ -308,10 +313,43 @@ public class ReaderDuplicateService {
             }
         }
 
+        // 合并多卷漫画时同时收集各分卷 ReaderItemSource 关联的源文件，避免删除重复条目后分卷原文件成为孤儿。
+        Set<UUID> keepProtectedFileIds = new HashSet<>();
+        ReaderItem keepItem = readerItemService.requireItem(operatorUserId, keepItemId);
+        if (keepItem != null && keepItem.getFileNodeId() != null) {
+            keepProtectedFileIds.add(keepItem.getFileNodeId());
+        }
+        Map<UUID, List<UUID>> extraSourceFileIdsByItem = new HashMap<>();
+        if (deleteSourceFiles && sourceRepository != null) {
+            for (ReaderItemSource keepSource : sourceRepository.findByReaderItemId(keepItemId)) {
+                if (keepSource.getFileNodeId() != null) {
+                    keepProtectedFileIds.add(keepSource.getFileNodeId());
+                }
+            }
+            for (ReaderItemSource removeSource : sourceRepository.findByReaderItemIdIn(removeIds)) {
+                if (removeSource.getFileNodeId() != null
+                        && !keepProtectedFileIds.contains(removeSource.getFileNodeId())) {
+                    extraSourceFileIdsByItem
+                            .computeIfAbsent(removeSource.getReaderItemId(), ignored -> new ArrayList<>())
+                            .add(removeSource.getFileNodeId());
+                }
+            }
+        }
+
+        Set<UUID> queuedPurgeIds = new LinkedHashSet<>(sourceFileIdsToPurge);
         for (UUID removeId : removeIds) {
             ReaderItem removable = removableById.get(removeId);
-            if (deleteSourceFiles && removable != null && removable.getFileNodeId() != null) {
-                sourceFileIdsToPurge.add(removable.getFileNodeId());
+            if (deleteSourceFiles && removable != null) {
+                if (removable.getFileNodeId() != null
+                        && !keepProtectedFileIds.contains(removable.getFileNodeId())
+                        && queuedPurgeIds.add(removable.getFileNodeId())) {
+                    sourceFileIdsToPurge.add(removable.getFileNodeId());
+                }
+                for (UUID volumeFileId : extraSourceFileIdsByItem.getOrDefault(removeId, List.of())) {
+                    if (queuedPurgeIds.add(volumeFileId)) {
+                        sourceFileIdsToPurge.add(volumeFileId);
+                    }
+                }
             }
             // 先同步摘除书库条目与派生资产，源文件清理在事务提交后于外部统一执行。
             readerItemService.deleteItem(operatorUserId, removeId, false);

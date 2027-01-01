@@ -31,15 +31,14 @@ import org.mockito.ArgumentMatchers;
 class NotificationTypeControllerTest {
 
     private final NotificationTypeRepository repository = mock(NotificationTypeRepository.class);
-    private final NotificationTypeService service = new NotificationTypeService(repository);
+    private final AdminAuditRecorder adminAuditRecorder = mock(AdminAuditRecorder.class);
+    private final NotificationTypeService service = new NotificationTypeService(repository, adminAuditRecorder);
     private final CurrentUserContext currentUserContext = mock(CurrentUserContext.class);
     private final FreshAdminActorVerifier adminActorGuard = mock(FreshAdminActorVerifier.class);
-    private final AdminAuditRecorder adminAuditRecorder = mock(AdminAuditRecorder.class);
     private final NotificationTypeController controller = new NotificationTypeController(
             service,
             currentUserContext,
-            adminActorGuard,
-            adminAuditRecorder
+            adminActorGuard
     );
 
     @Test

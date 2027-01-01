@@ -9,6 +9,7 @@ import com.omninest.modules.reader.dto.ReaderOpdsDtos.ReaderDuplicateMergeResult
 import com.omninest.modules.reader.service.ReaderDuplicateService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -45,7 +46,7 @@ public class ReaderDuplicateController {
     @PostMapping("/merge")
     @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
     public ApiResponse<ReaderDuplicateMergeResultDto> mergeDuplicates(
-            @RequestBody ReaderDuplicateMergeRequest request
+            @RequestBody @Valid ReaderDuplicateMergeRequest request
     ) {
         UUID userId = currentUserContext.requireCurrentUser().userId();
         return ApiResponse.success(duplicateService.mergeDuplicates(userId, request));

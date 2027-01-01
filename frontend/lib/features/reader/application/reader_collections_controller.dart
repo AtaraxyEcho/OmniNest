@@ -104,7 +104,9 @@ class ReaderCollectionsController
       accentColor: accentColor,
       pinned: pinned,
     );
+    if (!ref.mounted) return created;
     await refresh();
+    if (!ref.mounted) return created;
     ref.read(readerCollectionsRevisionProvider.notifier).bump();
     return created;
   }
@@ -127,14 +129,18 @@ class ReaderCollectionsController
       sortOrder: sortOrder,
       pinned: pinned,
     );
+    if (!ref.mounted) return updated;
     await refresh();
+    if (!ref.mounted) return updated;
     ref.read(readerCollectionsRevisionProvider.notifier).bump();
     return updated;
   }
 
   Future<void> deleteCollection(String collectionId) async {
     await _api.deleteCollection(collectionId);
+    if (!ref.mounted) return;
     await refresh();
+    if (!ref.mounted) return;
     ref.read(readerCollectionsRevisionProvider.notifier).bump();
     if (ref.exists(readerBookshelfControllerProvider)) {
       ref
@@ -155,18 +161,23 @@ class ReaderCollectionsController
 
   Future<int> addItems(String collectionId, List<String> itemIds) async {
     final added = await _api.addItemsToCollection(collectionId, itemIds);
+    if (!ref.mounted) return added;
     await refresh();
+    if (!ref.mounted) return added;
     _invalidateRelated(itemIds);
     return added;
   }
 
   Future<void> removeItems(String collectionId, List<String> itemIds) async {
     await _api.removeItemsFromCollection(collectionId, itemIds);
+    if (!ref.mounted) return;
     await refresh();
+    if (!ref.mounted) return;
     _invalidateRelated(itemIds);
   }
 
   void _invalidateRelated(Iterable<String> itemIds) {
+    if (!ref.mounted) return;
     ref.read(readerCollectionsRevisionProvider.notifier).bump();
     for (final id in itemIds) {
       ref.invalidate(readerItemDetailProvider(id));

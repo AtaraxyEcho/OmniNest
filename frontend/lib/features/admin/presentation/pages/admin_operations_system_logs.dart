@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show compute, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,6 +40,8 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
 
   final TextEditingController _searchController = TextEditingController();
   Timer? _searchDebounce;
+  CancelToken? _exportCancelToken;
+  bool _exporting = false;
   int _page = 0;
   int _size = 20;
   String _level = 'ALL';
@@ -48,6 +52,7 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _exportCancelToken?.cancel('disposed');
     _searchController.dispose();
     super.dispose();
   }
@@ -76,26 +81,42 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
   }
 
   Future<void> _export() async {
+    if (_exporting) return;
     final l10n = AppLocalizations.of(context);
     final level = _level == 'ALL' ? '' : _level;
     final source = _source == 'ALL' ? '' : _source;
     final query = _query;
+    final cancelToken = CancelToken();
+    _exportCancelToken = cancelToken;
+    setState(() => _exporting = true);
     try {
       final entries = await ref
           .read(adminOperationsActionsProvider)
-          .exportSystemLogs(level: level, source: source, query: query);
-      final csv = adminCsvDocument(
-        header: [
+          .exportSystemLogs(
+            level: level,
+            source: source,
+            query: query,
+            cancelToken: cancelToken,
+          );
+      if (!mounted || cancelToken.isCancelled) return;
+      final csvInput = (
+        header: <String>[
           l10n.adminLogTime,
           l10n.adminFilterStatus,
           l10n.adminSystemLogSource,
           l10n.adminSystemLogMessage,
         ],
-        rows: [
+        rows: <List<String>>[
           for (final entry in entries)
-            [entry.timestamp, entry.level, entry.source, entry.message],
+            <String>[entry.timestamp, entry.level, entry.source, entry.message],
         ],
       );
+      // 大日志 CSV 拼接在原生平台转入后台 Isolate，避免导出数万行时主线程掉帧。
+      final csv =
+          kIsWeb
+              ? _encodeSystemLogsCsv(csvInput)
+              : await compute(_encodeSystemLogsCsv, csvInput);
+      if (!mounted || cancelToken.isCancelled) return;
       final path = await saveAdminCsvToDisk(
         suggestedName: 'system-logs.csv',
         csv: csv,
@@ -106,13 +127,27 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
         l10n.adminCsvExported,
         severity: OmniFeedbackSeverity.success,
       );
-    } on Object catch (error) {
-      if (!mounted) return;
+    } on DioException catch (error) {
+      if (CancelToken.isCancel(error) || !mounted) return;
       showOmniFeedback(
         context,
         l10n.adminLoadFailed(userFacingErrorText(error, l10n: l10n)),
         severity: OmniFeedbackSeverity.error,
       );
+    } on Object catch (error) {
+      if (!mounted || cancelToken.isCancelled) return;
+      showOmniFeedback(
+        context,
+        l10n.adminLoadFailed(userFacingErrorText(error, l10n: l10n)),
+        severity: OmniFeedbackSeverity.error,
+      );
+    } finally {
+      if (identical(_exportCancelToken, cancelToken)) {
+        _exportCancelToken = null;
+      }
+      if (mounted) {
+        setState(() => _exporting = false);
+      }
     }
   }
 
@@ -200,7 +235,7 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
               label: l10n.adminListExportCsv,
               icon: DesktopIcons.download,
               variant: DesktopButtonVariant.ghost,
-              onPressed: page == null ? null : _export,
+              onPressed: page == null || _exporting ? null : _export,
             ),
           ],
         ),
@@ -441,6 +476,12 @@ class _SystemLogRow extends StatelessWidget {
           ),
     );
   }
+}
+
+String _encodeSystemLogsCsv(
+  ({List<String> header, List<List<String>> rows}) input,
+) {
+  return adminCsvDocument(header: input.header, rows: input.rows);
 }
 
 String _systemLogTimestamp(String value) {

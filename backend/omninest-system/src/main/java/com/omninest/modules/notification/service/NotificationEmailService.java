@@ -133,9 +133,8 @@ public class NotificationEmailService {
         if (!shouldDeliver(recipientUserId)) {
             return Optional.empty();
         }
-        if (exceedsRateLimit(recipientUserId)) {
-            return Optional.empty();
-        }
+        // 每小时限流改在异步投递阶段（事务外）执行，避免在数据库事务内发起 Redis IO
+        // 占住 HikariCP 连接，也避免事务回滚白白消耗邮件配额。
         UUID taskId = UUID.randomUUID();
         Map<String, Object> payload = Map.of(
                 "taskId", taskId.toString(),
@@ -185,6 +184,10 @@ public class NotificationEmailService {
         if (recipient.isEmpty()) {
             taskRecordService.markCancelled(event.taskId());
             log.info("收件账户不可发邮件，取消投递: taskId={}", event.taskId());
+            return;
+        }
+        if (exceedsRateLimit(event.ownerUserId())) {
+            taskRecordService.markCancelled(event.taskId());
             return;
         }
         NotificationMessage message = notification.get();

@@ -147,8 +147,26 @@ class _FileBrowserPageState extends ConsumerState<FileBrowserPage> {
       return;
     }
     if (current != null &&
-        (current.section == FileManagerSection.allFiles ||
-            current.section == FileManagerSection.sharedSpace) &&
+        current.section == FileManagerSection.sharedSpace &&
+        current.sharedSpaceBreadcrumbs.isNotEmpty) {
+      final crumbs = current.sharedSpaceBreadcrumbs;
+      if (crumbs.length > 1) {
+        unawaited(
+          ref
+              .read(fileBrowserControllerProvider.notifier)
+              .goToSharedSpaceBreadcrumb(crumbs.length - 2),
+        );
+      } else {
+        unawaited(
+          ref
+              .read(fileBrowserControllerProvider.notifier)
+              .goToSharedSpaceRoot(),
+        );
+      }
+      return;
+    }
+    if (current != null &&
+        current.section == FileManagerSection.allFiles &&
         current.breadcrumbs.isNotEmpty) {
       final crumbs = current.breadcrumbs;
       if (crumbs.length > 1) {

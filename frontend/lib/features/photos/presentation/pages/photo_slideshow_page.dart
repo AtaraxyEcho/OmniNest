@@ -497,19 +497,24 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
   /// 不是对齐关系，直接沿用会把起播张换成另一张（常表现为「一进来就第二张」）。
   /// 锚点不在新列表时不扩展，避免起播张被顶掉。
   void _ensurePlaylist() {
+    final sourceKey = widget.sourceKey;
     final List<PhotoItem>? live = switch (widget.source) {
       PhotoBrowseSource.library =>
         ref.read(photoCenterControllerProvider).asData?.value.photos,
       PhotoBrowseSource.favorites =>
         ref.read(photoCenterControllerProvider).asData?.value.favorites,
       PhotoBrowseSource.album =>
-        ref
-            .read(photoAlbumDetailProvider(widget.sourceKey!))
-            .asData
-            ?.value
-            .photos,
+        sourceKey == null
+            ? null
+            : ref
+                .read(photoAlbumDetailProvider(sourceKey))
+                .asData
+                ?.value
+                .photos,
       PhotoBrowseSource.tag =>
-        ref.read(photosByTagProvider(widget.sourceKey!)).asData?.value.items,
+        sourceKey == null
+            ? null
+            : ref.read(photosByTagProvider(sourceKey)).asData?.value.items,
       PhotoBrowseSource.locations || PhotoBrowseSource.timeline => null,
     };
     if (live == null || live.length <= _photos.length) {
@@ -835,7 +840,16 @@ extension _PhotoSlideshowPageActions on _PhotoSlideshowPageState {
   }
 
   Future<void> _downloadPhoto(PhotoItem photo) async {
-    final sourceUrl = photo.sourceUrl;
+    // 幻灯片可能停留较长时间，下载前优先刷新详情以获取未过期的原图签名地址。
+    PhotoItem effectivePhoto = photo;
+    try {
+      final fresh = await ref.refresh(photoDetailProvider(photo.id).future);
+      if (!mounted) return;
+      effectivePhoto = fresh;
+    } on Object {
+      // 刷新失败时回退使用当前快照里的签名地址，不中断下载尝试。
+    }
+    final sourceUrl = effectivePhoto.sourceUrl;
     if (sourceUrl == null || sourceUrl.isEmpty) return;
     try {
       if (kIsWeb) {
@@ -843,7 +857,7 @@ extension _PhotoSlideshowPageActions on _PhotoSlideshowPageState {
         // unawaited 会让外层 catch 看不见拒绝，用户点了没动静。
         await downloadPhotoBatchInBrowser(
           url: sourceUrl,
-          fileName: photo.downloadFileName,
+          fileName: effectivePhoto.downloadFileName,
         );
         if (!mounted) {
           return;
@@ -859,8 +873,8 @@ extension _PhotoSlideshowPageActions on _PhotoSlideshowPageState {
           .read(photoCenterControllerProvider.notifier)
           .savePhotoFileToDisk(
             url: sourceUrl,
-            sizeBytes: photo.fileSize,
-            suggestedName: photo.downloadFileName,
+            sizeBytes: effectivePhoto.fileSize,
+            suggestedName: effectivePhoto.downloadFileName,
           );
       if (!mounted || exportResult is PhotoExportCancelled) return;
       final l10n = AppLocalizations.of(context);

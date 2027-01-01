@@ -56,7 +56,7 @@ class FileRestoreDerivedAssetConsumerTest {
     }
 
     @Test
-    @DisplayName("文件再次进入回收站或永久删除时跳过修复并确认")
+    @DisplayName("文件再次进入回收站或永久删除时跳过修复并确认且不做退避重试")
     void handleAcknowledgesWhenFileEnteredPurgeAgain() throws IOException {
         FileRestoredEvent event = event();
         Mockito.doThrow(new BusinessException(ErrorCode.FILE_LIFECYCLE_CONFLICT, "文件正在永久删除"))
@@ -65,13 +65,30 @@ class FileRestoreDerivedAssetConsumerTest {
 
         consumer.handle(event, message(), channel);
 
+        Mockito.verify(derivedAssetService, Mockito.times(1)).validateAndRepair(event);
         Mockito.verify(channel).basicAck(1L, false);
         Mockito.verify(channel, Mockito.never()).basicNack(Mockito.anyLong(), Mockito.anyBoolean(),
                 Mockito.anyBoolean());
     }
 
     @Test
-    @DisplayName("源对象缺失时进死信，不静默确认")
+    @DisplayName("文件已不存在时立即跳过并确认，不消耗 5 秒退避重试")
+    void handleSkipsDeterministicFileNotFoundWithoutRetry() throws IOException {
+        FileRestoredEvent event = event();
+        Mockito.doThrow(new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"))
+                .when(derivedAssetService)
+                .validateAndRepair(event);
+
+        consumer.handle(event, message(), channel);
+
+        Mockito.verify(derivedAssetService, Mockito.times(1)).validateAndRepair(event);
+        Mockito.verify(channel).basicAck(1L, false);
+        Mockito.verify(channel, Mockito.never()).basicNack(Mockito.anyLong(), Mockito.anyBoolean(),
+                Mockito.anyBoolean());
+    }
+
+    @Test
+    @DisplayName("源对象缺失时立即进死信且不做退避重试")
     void handleDeadLettersMissingPhysicalObject() throws IOException {
         FileRestoredEvent event = event();
         Mockito.doThrow(new BusinessException(ErrorCode.FILE_OBJECT_MISSING, "文件对象缺失"))
@@ -80,6 +97,7 @@ class FileRestoreDerivedAssetConsumerTest {
 
         consumer.handle(event, message(), channel);
 
+        Mockito.verify(derivedAssetService, Mockito.times(1)).validateAndRepair(event);
         Mockito.verify(channel).basicNack(1L, false, false);
         Mockito.verify(channel, Mockito.never()).basicAck(Mockito.anyLong(), Mockito.anyBoolean());
     }

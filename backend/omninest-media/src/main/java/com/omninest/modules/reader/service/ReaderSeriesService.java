@@ -75,6 +75,8 @@ public class ReaderSeriesService {
         }
     }
 
+    private static final int PROGRESS_IN_BATCH_SIZE = 500;
+
     /**
      * 分页列出用户可见书库中的所有系列卡片（含卷数、完成数、总进度与最多 3 张预览封面）。
      */
@@ -82,30 +84,38 @@ public class ReaderSeriesService {
         int safePage = PageClamps.safePage(page);
         int safeSize = PageClamps.safeSize(size);
         boolean sharedVisible = sharedSpaceAccessQuery.canBrowse(ownerUserId);
-        List<ReaderItem> items = seriesQueryRepository.findVisibleSeriesItems(ownerUserId, sharedVisible);
-        if (items.isEmpty()) {
-            return new PageImpl<>(List.of(), PageRequest.of(safePage, safeSize), 0L);
+        ReaderSeriesQueryRepository.PagedSeriesKeys pagedKeys = seriesQueryRepository.findPagedSeriesKeys(
+                ownerUserId, sharedVisible, query, safePage, safeSize);
+        if (pagedKeys.keys().isEmpty()) {
+            return new PageImpl<>(List.of(), PageRequest.of(safePage, safeSize), pagedKeys.total());
         }
 
-        String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        List<ReaderItem> items = seriesQueryRepository.findVisibleItemsBySeriesKeys(
+                ownerUserId, sharedVisible, pagedKeys.keys());
         Map<String, List<ReaderItem>> grouped = new LinkedHashMap<>();
+        for (String key : pagedKeys.keys()) {
+            grouped.put(key, new ArrayList<>());
+        }
         for (ReaderItem item : items) {
             String name = ReaderMetadataService.seriesName(item);
             if (name == null || name.isBlank()) {
                 continue;
             }
-            String key = name.trim().toLowerCase(Locale.ROOT);
-            grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(item);
+            List<ReaderItem> bucket = grouped.get(name.trim().toLowerCase(Locale.ROOT));
+            if (bucket != null) {
+                bucket.add(item);
+            }
         }
 
-        List<UUID> allItemIds = items.stream().map(ReaderItem::getId).toList();
-        Map<UUID, ReaderProgress> progressMap = progressRepository
-                .findByOwnerUserIdAndReaderItemIdIn(ownerUserId, allItemIds)
-                .stream()
-                .collect(Collectors.toMap(ReaderProgress::getReaderItemId, p -> p, (a, b) -> a));
+        // 按 500 条分片查询进度，避免超大系列单次触发无界 IN 参数列表。
+        List<UUID> pageItemIds = items.stream().map(ReaderItem::getId).toList();
+        Map<UUID, ReaderProgress> progressMap = loadProgressMapInBatches(ownerUserId, pageItemIds);
 
-        List<ReaderSeriesSummaryDto> summaries = new ArrayList<>();
+        List<ReaderSeriesSummaryDto> summaries = new ArrayList<>(pagedKeys.keys().size());
         for (List<ReaderItem> volumes : grouped.values()) {
+            if (volumes.isEmpty()) {
+                continue;
+            }
             ReaderItem first = volumes.getFirst();
             String displayName = ReaderMetadataService.seriesName(first);
             if (displayName == null || displayName.isBlank()) {
@@ -116,22 +126,26 @@ public class ReaderSeriesService {
                     .filter(a -> a != null && !a.isBlank())
                     .findFirst()
                     .orElse(null);
-            if (!needle.isEmpty()
-                    && !displayName.toLowerCase(Locale.ROOT).contains(needle)
-                    && (author == null || !author.toLowerCase(Locale.ROOT).contains(needle))) {
-                continue;
-            }
             summaries.add(buildSummary(displayName, author, volumes, progressMap));
         }
 
-        summaries.sort(Comparator
-                .comparing(ReaderSeriesSummaryDto::lastReadAt, Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(s -> s.seriesName().toLowerCase(Locale.ROOT)));
+        return new PageImpl<>(summaries, PageRequest.of(safePage, safeSize), pagedKeys.total());
+    }
 
-        int total = summaries.size();
-        int fromIndex = Math.min(safePage * safeSize, total);
-        int toIndex = Math.min(fromIndex + safeSize, total);
-        return new PageImpl<>(summaries.subList(fromIndex, toIndex), PageRequest.of(safePage, safeSize), total);
+    private Map<UUID, ReaderProgress> loadProgressMapInBatches(UUID ownerUserId, List<UUID> itemIds) {
+        if (itemIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, ReaderProgress> progressMap = new LinkedHashMap<>();
+        for (int start = 0; start < itemIds.size(); start += PROGRESS_IN_BATCH_SIZE) {
+            int end = Math.min(start + PROGRESS_IN_BATCH_SIZE, itemIds.size());
+            List<ReaderProgress> batch = progressRepository.findByOwnerUserIdAndReaderItemIdIn(
+                    ownerUserId, itemIds.subList(start, end));
+            for (ReaderProgress progress : batch) {
+                progressMap.putIfAbsent(progress.getReaderItemId(), progress);
+            }
+        }
+        return progressMap;
     }
 
     /**

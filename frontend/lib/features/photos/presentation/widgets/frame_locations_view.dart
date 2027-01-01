@@ -704,8 +704,15 @@ class _LocationDetailState extends ConsumerState<_LocationDetail> {
     if (notification.metrics.axis == Axis.vertical &&
         notification.metrics.maxScrollExtent > 0 &&
         notification.metrics.pixels >=
-            notification.metrics.maxScrollExtent - 480) {
-      _loadNextPage();
+            notification.metrics.maxScrollExtent - 480 &&
+        !_loading &&
+        _hasMore) {
+      // 滚动通知发生在布局/绘制阶段，推迟至本帧结束后再触发加载与 setState。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_loadNextPage());
+        }
+      });
     }
     return false;
   }

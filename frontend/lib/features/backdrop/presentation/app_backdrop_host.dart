@@ -542,7 +542,8 @@ List<double> _photoColorMatrix({
   double brightness = 1,
 }) {
   final gain = brightness * contrast;
-  final offset = brightness * 0.5 * (1 - contrast);
+  // Flutter ColorFilter.matrix 的平移列采用 0–255 像素值刻度，必须乘以 255.0 对齐 CSS contrast 偏移。
+  final offset = brightness * 0.5 * (1 - contrast) * 255.0;
   return <double>[
     gain * (0.213 + 0.787 * saturate),
     gain * (0.715 - 0.715 * saturate),

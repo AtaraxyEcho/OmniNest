@@ -1,5 +1,6 @@
 package com.omninest.modules.task.service;
 
+import com.omninest.common.audit.AdminAuditRecorder;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.modules.task.domain.TaskStatus;
 import com.omninest.common.error.BusinessException;
@@ -11,6 +12,7 @@ import com.omninest.modules.task.repository.TaskRecordRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -52,6 +54,7 @@ public class TaskQueryService {
     private final TaskRedispatchService taskRedispatchService;
     private final RateLimitService rateLimitService;
     private final PlatformTransactionManager transactionManager;
+    private final AdminAuditRecorder adminAuditRecorder;
 
     public TaskQueryService(
             TaskRecordRepository taskRecordRepository,
@@ -59,7 +62,17 @@ public class TaskQueryService {
             TaskRedispatchService taskRedispatchService,
             RateLimitService rateLimitService
     ) {
-        this(taskRecordRepository, taskRecordService, taskRedispatchService, rateLimitService, null);
+        this(taskRecordRepository, taskRecordService, taskRedispatchService, rateLimitService, null, null);
+    }
+
+    public TaskQueryService(
+            TaskRecordRepository taskRecordRepository,
+            TaskRecordService taskRecordService,
+            TaskRedispatchService taskRedispatchService,
+            RateLimitService rateLimitService,
+            PlatformTransactionManager transactionManager
+    ) {
+        this(taskRecordRepository, taskRecordService, taskRedispatchService, rateLimitService, transactionManager, null);
     }
 
     @Autowired
@@ -68,13 +81,15 @@ public class TaskQueryService {
             TaskRecordService taskRecordService,
             TaskRedispatchService taskRedispatchService,
             RateLimitService rateLimitService,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            AdminAuditRecorder adminAuditRecorder
     ) {
         this.taskRecordRepository = taskRecordRepository;
         this.taskRecordService = taskRecordService;
         this.taskRedispatchService = taskRedispatchService;
         this.rateLimitService = rateLimitService;
         this.transactionManager = transactionManager;
+        this.adminAuditRecorder = adminAuditRecorder;
     }
 
     /**
@@ -210,6 +225,14 @@ public class TaskQueryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void retryDlqEntry(UUID taskId) {
+        retryDlqEntryWithAudit(null, taskId);
+    }
+
+    /**
+     * 在同一数据库事务内重试死信任务并记录管理员审计，保证重投与审计原子提交。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void retryDlqEntryWithAudit(UUID actorUserId, UUID taskId) {
         TaskRecord task = taskRecordRepository.findByIdForUpdate(taskId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.TASK_NOT_FOUND, "任务不存在"));
         if (!TaskStatus.DLQ.getValue().equals(task.getStatus())) {
@@ -217,6 +240,15 @@ public class TaskQueryService {
         }
         taskRecordService.resetToQueued(task);
         taskRedispatchService.redispatch(task);
+        if (adminAuditRecorder != null && actorUserId != null) {
+            adminAuditRecorder.recordWithMetadata(
+                    actorUserId,
+                    "ADMIN_DLQ_RETRY",
+                    "sys_tasks",
+                    taskId,
+                    Map.of()
+            );
+        }
         log.info("重试死信任务并重新投递: taskId={}, taskType={}", taskId, task.getTaskType());
     }
 

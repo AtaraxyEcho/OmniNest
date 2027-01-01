@@ -548,27 +548,34 @@ public class MovieEngagementService {
         if (!episodes.isEmpty()) {
             if (watched) {
                 Instant now = Instant.now();
+                // 按分片批量 UPSERT 进度与观看历史，避免长剧集在单事务内产生 N+1 写入与 N 条冗余同步事件；
+                // 变更广播由下方单条 VIDEO_SERIES 同步事件统一承载。
+                List<String> episodeKeys = new ArrayList<>(episodes.size());
+                List<Long> episodeDurations = new ArrayList<>(episodes.size());
                 for (MediaVideoItem episode : episodes) {
-                    long duration = safeEpisodeDuration(episode);
-                    MediaPlaybackProgress saved = progressService.save(
-                            ownerUserId,
-                            MediaPlaybackType.VIDEO,
-                            episode.getId().toString(),
-                            duration,
-                            duration,
-                            true,
-                            null,
-                            null
-                    );
-                    historyRepository.upsertWatched(
-                            UUID.randomUUID(),
-                            ownerUserId,
-                            episode.getId(),
-                            saved.getPositionSeconds(),
-                            saved.getDurationSeconds(),
-                            saved.isCompleted(),
-                            now
-                    );
+                    episodeKeys.add(episode.getId().toString());
+                    episodeDurations.add(safeEpisodeDuration(episode));
+                }
+                progressService.batchMarkCompleted(
+                        ownerUserId,
+                        MediaPlaybackType.VIDEO,
+                        episodeKeys,
+                        episodeDurations,
+                        now
+                );
+                for (int start = 0; start < episodes.size(); start += IN_BATCH_SIZE) {
+                    int end = Math.min(start + IN_BATCH_SIZE, episodes.size());
+                    int len = end - start;
+                    UUID[] ids = new UUID[len];
+                    UUID[] videoIds = new UUID[len];
+                    Long[] durations = new Long[len];
+                    for (int i = 0; i < len; i++) {
+                        MediaVideoItem episode = episodes.get(start + i);
+                        ids[i] = UUID.randomUUID();
+                        videoIds[i] = episode.getId();
+                        durations[i] = safeEpisodeDuration(episode);
+                    }
+                    historyRepository.batchUpsertWatched(ownerUserId, ids, videoIds, durations, now);
                 }
             } else {
                 // 标记未看时直接清理进度与历史，而非写入 0 秒未完成记录，

@@ -753,7 +753,8 @@ class LocalOfflineTtsTest(unittest.TestCase):
             resp_chunked = asyncio.run(app.guard_analysis_uploads(chunked_req, fake_call_next))
             self.assertEqual(411, resp_chunked.status_code)
 
-    def test_download_tts_model_rejects_non_https_url(self):
+    def test_download_tts_model_rejects_non_https_and_verifies_sha256(self):
+        import hashlib
         import importlib.util
         import pathlib
         import tempfile
@@ -770,6 +771,18 @@ class LocalOfflineTtsTest(unittest.TestCase):
                     custom_url="http://example.com/model.tar.bz2",
                     force=True,
                 )
+            with self.assertRaises(ValueError):
+                mod._download_file("http://example.com/model.onnx", os.path.join(tmp, "model.onnx"))
+
+            sample = pathlib.Path(tmp) / "sample.onnx"
+            payload = b"omninest-tts-checksum-test"
+            sample.write_bytes(payload)
+            expected = hashlib.sha256(payload).hexdigest()
+            mod._verify_sha256(str(sample), expected)
+            with self.assertRaises(RuntimeError):
+                mod._verify_sha256(str(sample), "0" * 64)
+            with self.assertRaises(ValueError):
+                mod._verify_sha256(str(sample), "not-a-valid-sha256")
 
 
 if __name__ == "__main__":

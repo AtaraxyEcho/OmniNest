@@ -200,7 +200,10 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, UUID> {
             select distinct u.id from AuthUser u
             join u.roles r
             join r.permissions p
-            where p.code = :permissionCode and u.status = :status
+            where p.code = :permissionCode
+              and u.status = :status
+              and r.enabled = true
+              and p.enabled = true
             """)
     List<UUID> findIdsByPermissionCodeAndStatus(
             @Param("permissionCode") String permissionCode,

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,12 +20,14 @@ import com.omninest.modules.user.service.WebShareBaseUrlService;
 import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDescriptor;
+import com.omninest.modules.file.service.FileDeletionService;
 import com.omninest.modules.file.service.FileLifecycleGuard;
 import com.omninest.modules.file.service.FileMetadataQueryService;
 import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.reader.config.ReaderArchiveLimitsProperties;
 import com.omninest.modules.reader.domain.ReaderCollectionItem;
 import com.omninest.modules.reader.domain.ReaderItem;
+import com.omninest.modules.reader.domain.ReaderItemSource;
 import com.omninest.modules.reader.domain.ReaderOpdsToken;
 import com.omninest.modules.reader.dto.ReaderDtos.ReaderItemDto;
 import com.omninest.modules.reader.dto.ReaderOpdsDtos.CreateOpdsTokenRequest;
@@ -36,6 +39,7 @@ import com.omninest.modules.reader.repository.ReaderAnnotationRepository;
 import com.omninest.modules.reader.repository.ReaderBookmarkRepository;
 import com.omninest.modules.reader.repository.ReaderCollectionItemRepository;
 import com.omninest.modules.reader.repository.ReaderItemRepository;
+import com.omninest.modules.reader.repository.ReaderItemSourceRepository;
 import com.omninest.modules.reader.repository.ReaderOpdsTokenRepository;
 import com.omninest.modules.reader.repository.ReaderProgressRepository;
 import com.omninest.modules.reader.service.ReaderComicArchiveParser.ImageEntry;
@@ -242,6 +246,69 @@ class ReaderPhaseCOpdsDuplicateAndFormatsTest {
         assertThat(merged.migratedBookmarks()).isEqualTo(2);
         assertThat(merged.migratedCollections()).isEqualTo(1);
         verify(itemService).deleteItem(userId, pdf.getId(), false);
+    }
+
+    @Test
+    void duplicateServicePurgesMultiVolumeComicSourcesAndProtectsKeepFiles() {
+        ReaderItemRepository itemRepo = mock(ReaderItemRepository.class);
+        ReaderItemSourceRepository sourceRepo = mock(ReaderItemSourceRepository.class);
+        ReaderProgressRepository progressRepo = mock(ReaderProgressRepository.class);
+        ReaderAnnotationRepository annotationRepo = mock(ReaderAnnotationRepository.class);
+        ReaderBookmarkRepository bookmarkRepo = mock(ReaderBookmarkRepository.class);
+        ReaderCollectionItemRepository collectionItemRepo = mock(ReaderCollectionItemRepository.class);
+        FileMetadataQueryService fileMeta = mock(FileMetadataQueryService.class);
+        ReaderItemService itemService = mock(ReaderItemService.class);
+        FileDeletionService fileDeletionService = mock(FileDeletionService.class);
+
+        ReaderDuplicateService service = new ReaderDuplicateService(
+                itemRepo, sourceRepo, progressRepo, annotationRepo, bookmarkRepo, null,
+                collectionItemRepo, fileMeta, itemService, fileDeletionService, null);
+
+        UUID userId = UUID.randomUUID();
+        UUID keepItemId = UUID.randomUUID();
+        UUID removeItemId = UUID.randomUUID();
+        UUID sharedFileId = UUID.randomUUID();
+        UUID removeMainFileId = UUID.randomUUID();
+        UUID removeVol2FileId = UUID.randomUUID();
+
+        ReaderItem keepItem = new ReaderItem();
+        keepItem.setId(keepItemId);
+        keepItem.setOwnerUserId(userId);
+        keepItem.setFileNodeId(sharedFileId);
+
+        ReaderItem removeItem = new ReaderItem();
+        removeItem.setId(removeItemId);
+        removeItem.setOwnerUserId(userId);
+        removeItem.setFileNodeId(removeMainFileId);
+
+        ReaderItemSource keepSource = new ReaderItemSource();
+        keepSource.setReaderItemId(keepItemId);
+        keepSource.setFileNodeId(sharedFileId);
+
+        ReaderItemSource removeVol1 = new ReaderItemSource();
+        removeVol1.setReaderItemId(removeItemId);
+        removeVol1.setFileNodeId(sharedFileId);
+
+        ReaderItemSource removeVol2 = new ReaderItemSource();
+        removeVol2.setReaderItemId(removeItemId);
+        removeVol2.setFileNodeId(removeVol2FileId);
+
+        when(itemService.requireItem(userId, keepItemId)).thenReturn(keepItem);
+        when(itemService.requireOwnedItem(userId, removeItemId)).thenReturn(removeItem);
+        when(sourceRepo.findByReaderItemId(keepItemId)).thenReturn(List.of(keepSource));
+        when(sourceRepo.findByReaderItemIdIn(List.of(removeItemId))).thenReturn(List.of(removeVol1, removeVol2));
+
+        service.mergeDuplicates(
+                userId,
+                new ReaderDuplicateMergeRequest(keepItemId, List.of(removeItemId), false, true));
+
+        verify(itemService).deleteItem(userId, removeItemId, false);
+        verify(fileDeletionService).deletePermanentlyBatch(
+                eq(userId),
+                eq(List.of(removeMainFileId, removeVol2FileId)),
+                eq(true),
+                eq(List.of())
+        );
     }
 
     @Test

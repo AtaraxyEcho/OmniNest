@@ -861,14 +861,17 @@ public class TaskRecordService {
             Collection<String> statuses
     ) {
         String expectedValue = Objects.toString(payloadValue, null);
-        if (expectedValue == null) {
+        if (expectedValue == null || payloadKey == null || payloadKey.isBlank()
+                || statuses == null || statuses.isEmpty()) {
             return false;
         }
-        List<TaskRecord> activeTasks = taskRecordRepository
-                .findByOwnerUserIdAndTaskTypeAndStatusInOrderByUpdatedAtDesc(ownerUserId, taskType, statuses);
-        return activeTasks.stream()
-                .map(record -> parsePayload(record.getPayload()))
-                .anyMatch(payload -> expectedValue.equals(Objects.toString(payload.get(payloadKey), null)));
+        return taskRecordRepository.existsActiveTaskByPayload(
+                ownerUserId,
+                taskType,
+                statuses,
+                payloadKey,
+                expectedValue
+        );
     }
 
     /**

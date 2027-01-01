@@ -166,9 +166,11 @@ class _FileTabletV2WorkbenchState
         (!tb.isSolid || BackdropVisualScope.of(context).isCustomBackdrop);
     final noBlur = tb.isSolid || LowPerfScope.disablesBlur(context);
 
+    final capabilities = ref.watch(userCapabilitiesProvider);
     final canWrite =
-        state.section == FileManagerSection.allFiles ||
-        state.section == FileManagerSection.sharedSpace;
+        capabilities.canContributeContent &&
+        (state.section == FileManagerSection.allFiles ||
+            state.section == FileManagerSection.sharedSpace);
     final canUpload = canWrite;
     final spaceSubtitle =
         state.section == FileManagerSection.sharedSpace

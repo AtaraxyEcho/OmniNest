@@ -51,11 +51,11 @@ public class FileFavoriteService {
     @Transactional(readOnly = true)
     public Page<FileNodeDto> listFavoriteFilesPage(UUID ownerUserId, int page, int size) {
         Pageable pageable = FilePageRequests.of(page, size);
-        Page<UUID> favoriteNodeIds = favoriteRepository.findFavoriteNodeIds(ownerUserId, pageable);
+        boolean sharedVisible = sharedSpaceService.canBrowse(ownerUserId);
+        Page<UUID> favoriteNodeIds = favoriteRepository.findFavoriteNodeIds(ownerUserId, sharedVisible, pageable);
         if (favoriteNodeIds.isEmpty()) {
             return new PageImpl<>(List.of(), pageable, favoriteNodeIds.getTotalElements());
         }
-        boolean sharedVisible = sharedSpaceService.canBrowse(ownerUserId);
         Map<UUID, FileNode> nodesById = fileNodeRepository.findAllById(favoriteNodeIds.getContent())
                 .stream()
                 .filter(node -> !node.isDeleted())

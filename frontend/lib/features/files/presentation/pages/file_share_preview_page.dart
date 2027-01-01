@@ -85,6 +85,7 @@ class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
   String? _error;
   bool _loading = true;
   bool _saving = false;
+  bool _downloading = false;
   List<_ShareFolderCrumb> _trail = const [];
   List<ShareChild> _children = const [];
   int _childTotal = 0;
@@ -269,26 +270,37 @@ class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
   Future<void> _downloadCurrentFile() async {
     final l10n = AppLocalizations.of(context);
     final preview = _preview;
-    if (preview == null || !preview.allowDownloads) {
+    if (preview == null || !preview.allowDownloads || _saving || _downloading) {
       return;
     }
+    _downloading = true;
     setState(() => _saving = true);
-    final result = await _service.access(widget.token, password: _password);
-    if (!mounted) return;
-    setState(() => _saving = false);
-    switch (result) {
-      case ShareAccessSuccess(:final downloadUrl):
-        await _openDownloadUrl(
-          downloadUrl,
-          fileName: preview.fileName,
-          sizeBytes: preview.sizeBytes,
-        );
-      case ShareAccessFailure(:final message):
-        showOmniFeedback(
-          context,
-          l10n.messageForErrorCode(message, fallback: l10n.filesDownloadFailed),
-          severity: OmniFeedbackSeverity.error,
-        );
+    try {
+      final result = await _service.access(widget.token, password: _password);
+      if (!mounted) return;
+      setState(() => _saving = false);
+      switch (result) {
+        case ShareAccessSuccess(:final downloadUrl):
+          await _openDownloadUrl(
+            downloadUrl,
+            fileName: preview.fileName,
+            sizeBytes: preview.sizeBytes,
+          );
+        case ShareAccessFailure(:final message):
+          showOmniFeedback(
+            context,
+            l10n.messageForErrorCode(
+              message,
+              fallback: l10n.filesDownloadFailed,
+            ),
+            severity: OmniFeedbackSeverity.error,
+          );
+      }
+    } finally {
+      _downloading = false;
+      if (mounted && _saving) {
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -348,7 +360,7 @@ class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
   }
 
   Future<void> _acceptShare({bool askTarget = true}) async {
-    if (_preview?.allowDownloads != true) {
+    if (_saving || _downloading || _preview?.allowDownloads != true) {
       return;
     }
     // 检查登录状态

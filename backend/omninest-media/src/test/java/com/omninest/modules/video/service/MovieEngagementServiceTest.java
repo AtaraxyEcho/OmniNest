@@ -98,16 +98,20 @@ class MovieEngagementServiceTest {
         assertThat(result.watched()).isTrue();
         assertThat(result.updatedCount()).isEqualTo(2);
         verify(mediaContentAccessService).requireReadableSeries(USER_ID, SERIES_ID);
-        verify(progressService).save(
-                eq(USER_ID), eq(MediaPlaybackType.VIDEO), eq(ep1.getId().toString()),
-                eq(1440L), eq(1440L), eq(true), isNull(), isNull());
-        verify(progressService).save(
-                eq(USER_ID), eq(MediaPlaybackType.VIDEO), eq(ep2.getId().toString()),
-                eq(0L), eq(0L), eq(true), isNull(), isNull());
-        verify(historyRepository).upsertWatched(
-                any(UUID.class), eq(USER_ID), eq(ep1.getId()), eq(1440L), eq(1440L), eq(true), any(Instant.class));
-        verify(historyRepository).upsertWatched(
-                any(UUID.class), eq(USER_ID), eq(ep2.getId()), eq(0L), eq(0L), eq(true), any(Instant.class));
+        verify(progressService).batchMarkCompleted(
+                eq(USER_ID),
+                eq(MediaPlaybackType.VIDEO),
+                eq(List.of(ep1.getId().toString(), ep2.getId().toString())),
+                eq(List.of(1440L, 0L)),
+                any(Instant.class)
+        );
+        verify(historyRepository).batchUpsertWatched(
+                eq(USER_ID),
+                any(UUID[].class),
+                eq(new UUID[]{ep1.getId(), ep2.getId()}),
+                eq(new Long[]{1440L, 0L}),
+                any(Instant.class)
+        );
         verify(readThroughCache).invalidate("omninest:dashboard:video:" + USER_ID);
     }
 

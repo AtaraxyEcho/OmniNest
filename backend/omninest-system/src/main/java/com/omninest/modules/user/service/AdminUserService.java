@@ -297,12 +297,14 @@ public class AdminUserService {
         passwordPolicy.validate(target.getUsername(), newPassword);
         String passwordHash = passwordEncoder.encode(newPassword);
         transactionTemplate.executeWithoutResult(status -> {
+            // BCrypt 计算在事务外进行，提交前须重新校验操作者实时管理员权限，防止窗口期降权或禁用。
+            AuthUser freshActor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_USER_MANAGE);
             AuthUser managed = authUserRepository.findWithRolesAndPermissionsById(userId)
                     .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
             if (actorUserId.equals(managed.getId())) {
                 throw new BusinessException(ErrorCode.FORBIDDEN, "不能通过管理端重置自己的密码");
             }
-            adminActorGuard.requireSuperAdminForAdminTarget(actor, managed, "重置管理员密码");
+            adminActorGuard.requireSuperAdminForAdminTarget(freshActor, managed, "重置管理员密码");
             managed.setPasswordHash(passwordHash);
             managed.setPasswordChangeRequired(requirePasswordChange);
             authUserRepository.save(managed);

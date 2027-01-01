@@ -58,8 +58,9 @@ public class AdminSyncEventService {
     }
 
     private String resolveReadPermission(String action) {
-        if (action.contains("USER") || action.contains("ROLE")
-                || action.contains("SESSION") || action.contains("LOGIN")) {
+        // AdminOperationsController 中角色、会话与登录审计查询均按 SYSTEM_CONFIG_READ 鉴权，
+        // 仅用户管理动作归属 SYSTEM_USER_READ。
+        if (action.contains("USER")) {
             return Permissions.SYSTEM_USER_READ;
         }
         if (action.contains("TASK") || action.contains("DLQ")) {

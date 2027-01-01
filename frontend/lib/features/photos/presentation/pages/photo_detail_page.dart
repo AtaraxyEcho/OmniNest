@@ -1,4 +1,4 @@
-import 'package:omninest/features/reader/reader_debug_log.dart';
+import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'dart:async';
 import 'dart:ui';
@@ -419,7 +419,7 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
         return;
       }
       // 地点反查失败只影响元数据，提示保持通用文案；异常本身留给调试日志。
-      readerDebugLog('照片地点反查失败: photoId=$photoId, error=$error');
+      devLog('照片地点反查失败: photoId=$photoId, error=$error');
       showOmniFeedback(
         context,
         AppLocalizations.of(context).photosGeocodeUnavailable,

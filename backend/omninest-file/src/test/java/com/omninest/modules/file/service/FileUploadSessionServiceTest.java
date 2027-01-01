@@ -917,6 +917,32 @@ class FileUploadSessionServiceTest {
         verify(objectStorageClient, Mockito.never()).copyObject(any(), any());
     }
 
+    @Test
+    void completeSessionMarksRejectedWhenFinalizeHitsDeterministicConflict() {
+        FileUploadSession session = session();
+        FileUploadPart part = part(1, "COMPLETED", "etag-1");
+        when(uploadSessionRepository.findForUpdateByUploadIdAndOwnerUserId("upload-123", OWNER_ID))
+                .thenReturn(Optional.of(session));
+        when(uploadPartRepository.findByUploadSessionIdOrderByPartNumber(SESSION_ID))
+                .thenReturn(List.of(part));
+        // 首次校验时目标名尚未冲突，S3 合并完成后落库阶段遇到同名并发冲突，必须将 FINALIZING 收敛到 REJECTED。
+        when(fileNodeRepository.existsByOwnerUserIdAndSpaceTypeAndParentIdIsNullAndNameAndDeletedFalse(
+                OWNER_ID, SpaceType.PERSONAL, "demo.pdf"))
+                .thenReturn(false)
+                .thenReturn(true);
+        when(uploadSessionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThatThrownBy(() -> service.completeSession(
+                OWNER_ID,
+                "upload-123",
+                new CompleteFileUploadRequest(null, List.of(), null)
+        ))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+
+        assertThat(session.getStatus()).isEqualTo(UploadStatus.REJECTED.getValue());
+    }
+
     private TransactionTemplate transactionTemplate() {
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());

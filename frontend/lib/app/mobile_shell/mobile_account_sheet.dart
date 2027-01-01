@@ -12,7 +12,6 @@ import 'package:omninest/app/providers.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
-import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
@@ -20,6 +19,7 @@ import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/features/admin/application/admin_console_access_provider.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
@@ -797,18 +797,15 @@ class _AccountNavRows extends ConsumerWidget {
     final counts = _watchShellActivityCounts(ref, includeLocalQueues: true);
     final unread = counts.unread;
     final running = counts.running;
-    final role = ref.watch(authSessionProvider).value?.user?.role ?? 'MEMBER';
-    final isAdmin = role == 'ADMIN' || role == 'SUPER_ADMIN';
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
-    var backdropSubtitle =
-        isZh ? '壁纸与环境氛围' : l10n.accountEntryEnvironmentDefault;
+    final canAccessAdmin = ref.watch(canAccessAdminConsoleProvider);
+    var backdropSubtitle = l10n.accountEntryBackdropDefaultSubtitle;
     if (ref.exists(appBackdropControllerProvider)) {
       final bd = ref.watch(appBackdropControllerProvider).asData?.value;
       if (bd != null && bd.settings.enabled) {
         final title = bd.selectedBackdrop?.title.trim() ?? '';
         backdropSubtitle =
             title.isNotEmpty
-                ? (isZh ? '当前壁纸 · $title' : 'Active · $title')
+                ? l10n.accountEntryBackdropActiveSubtitle(title)
                 : l10n.desktopBackdropUseOn;
       }
     }
@@ -846,7 +843,7 @@ class _AccountNavRows extends ConsumerWidget {
             dangerBadge: counts.failed > 0,
             onTap: () => _closeAnd(context, (router) => router.push('/tasks')),
           ),
-          if (isAdmin)
+          if (canAccessAdmin)
             _AccountSheetRow(
               icon: OmniIcons.shield,
               label: l10n.desktopNavAdmin,

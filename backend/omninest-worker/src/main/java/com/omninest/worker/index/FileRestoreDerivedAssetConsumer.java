@@ -51,8 +51,8 @@ public class FileRestoreDerivedAssetConsumer {
             return;
         }
         try {
-            // 恢复索引队列没有任务行可补跑：先做几次短退避重试，失败才进死信。
-            TransientRetry.call("恢复文件派生资产修复", () -> {
+            // 恢复索引队列没有任务行可补跑：仅对瞬时故障做短退避重试，确定性缺失或生命周期冲突立即结束。
+            TransientRetry.call("恢复文件派生资产修复", FileRestoreDerivedAssetConsumer::isRetryable, () -> {
                 derivedAssetService.validateAndRepair(event);
                 return null;
             });
@@ -72,5 +72,15 @@ public class FileRestoreDerivedAssetConsumer {
             log.error("恢复文件派生资产修复失败: fileNodeId={}", event.fileNodeId(), exception);
             channel.basicNack(deliveryTag, false, false);
         }
+    }
+
+    private static boolean isRetryable(Exception exception) {
+        if (exception instanceof BusinessException business) {
+            ErrorCode code = business.errorCode();
+            return !ErrorCode.FILE_NOT_FOUND.equals(code)
+                    && !ErrorCode.FILE_LIFECYCLE_CONFLICT.equals(code)
+                    && !ErrorCode.FILE_OBJECT_MISSING.equals(code);
+        }
+        return true;
     }
 }

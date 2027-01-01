@@ -384,6 +384,7 @@ public class ExternalImportExecutionService {
                     ErrorCode.FILE_UPLOAD_FAILED.name(),
                     ExternalImportFiles.summarize(exception)
             );
+            removeObjectQuietly(quarantineKey);
             removeObjectQuietly(targetKey);
             throw exception;
         }
@@ -1171,29 +1172,17 @@ public class ExternalImportExecutionService {
     }
 
     /**
-     * 登记"提交后再投递索引与后处理任务"。
+     * 在当前提交事务内写入后处理任务与 Outbox，保证 FileNode 落库与任务派发原子提交。
      *
-     * <p>RabbitMQ 投递不受数据库事务回滚影响：在事务闭包里直接发，回滚后 Worker 仍会收到
-     * 一个不存在的 FileNode/FileObject，产生幽灵索引与注定失败的任务。AGENTS 要求耗时任务
-     * 先落任务记录、提交后再投递，这里按 {@code FileIngressPromotionService} 同一范式处理。
-     * 没有事务同步在跑时（无事务上下文的调用路径）保持原语义直接投递。
-     *
-     * <p>包内可见只为让单测能分别断言"提交前不投递 / 提交后投递"两条分支。
+     * <p>{@link FilePostProcessingTaskService} 通过 {@code sys_tasks} 与 {@code sys_task_dispatches}
+     * 事务性 Outbox 投递消息，若事务回滚则 Outbox 记录一并回滚，不会产生幽灵任务；
+     * 若改在 {@code afterCommit} 回调中登记，则在事务提交后进程崩溃时会出现永久丢失后处理的空窗。</p>
      *
      * @param fileNode 已落库的文件节点
      * @param object   已落库的文件对象
      */
     void registerUploadEvents(FileNode fileNode, FileObject object) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            publishFileUploaded(fileNode, object);
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                publishFileUploaded(fileNode, object);
-            }
-        });
+        publishFileUploaded(fileNode, object);
     }
 
     private void publishFileUploaded(FileNode fileNode, FileObject object) {

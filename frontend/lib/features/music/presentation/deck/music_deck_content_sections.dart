@@ -1078,66 +1078,13 @@ class _CollectionDetail extends ConsumerWidget {
                   musicCenterControllerProvider.notifier,
                 );
                 if (platformPlaylist != null) {
-                  unawaited(() async {
-                    final libraryNotifier = ref.read(
-                      musicPlatformLibraryProvider.notifier,
-                    );
-                    final key =
-                        '${platformPlaylist.platform}:${platformPlaylist.playlistId}';
-                    while (ref
-                            .read(musicPlatformLibraryProvider)
-                            .asData
-                            ?.value
-                            .playlistTracks[key]
-                            ?.hasMore ??
-                        false) {
-                      final before =
-                          ref
-                              .read(musicPlatformLibraryProvider)
-                              .asData
-                              ?.value
-                              .playlistTracks[key]
-                              ?.items
-                              .length ??
-                          0;
-                      await libraryNotifier.loadMorePlaylistTracks(
-                        platformPlaylist,
-                      );
-                      final after =
-                          ref
-                              .read(musicPlatformLibraryProvider)
-                              .asData
-                              ?.value
-                              .playlistTracks[key]
-                              ?.items
-                              .length ??
-                          0;
-                      if (after <= before) {
-                        break;
-                      }
-                    }
-                    final loaded =
-                        ref
-                            .read(musicPlatformLibraryProvider)
-                            .asData
-                            ?.value
-                            .playlistTracks[key]
-                            ?.items;
-                    final fullItems =
-                        loaded != null && loaded.isNotEmpty
-                            ? loaded
-                                .map<MusicPlayableItem>(
-                                  MusicPlayableItem.online,
-                                )
-                                .toList()
-                            : List<MusicPlayableItem>.of(items);
-                    fullItems.shuffle();
-                    await centerNotifier.playItems(
-                      fullItems,
-                      startIndex: 0,
+                  unawaited(
+                    centerNotifier.shuffleOnlinePlaylist(
+                      platformPlaylist,
+                      fallbackItems: items,
                       source: queueSource,
-                    );
-                  }());
+                    ),
+                  );
                   if (hosted) {
                     context.push('/music/now-playing');
                   }
@@ -1192,9 +1139,7 @@ class _CollectionDetail extends ConsumerWidget {
                 final notifier = ref.read(
                   musicCenterControllerProvider.notifier,
                 );
-                for (final item in items) {
-                  notifier.enqueue(item);
-                }
+                notifier.enqueueItems(items);
                 final zh = Localizations.localeOf(context).languageCode == 'zh';
                 showOmniFeedback(
                   context,

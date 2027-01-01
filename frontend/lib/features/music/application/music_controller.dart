@@ -265,7 +265,22 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
     // 换号时以依赖变化语义重建，避免渲染上一账号的旧值。
     ref.watch(sessionEpochProvider);
     _controllerDisposed = false;
+    // 在首个 await 前注册销毁回调，避免首帧等待期间退出导致 dispose 漏执行。
+    _MusicQueuePersistenceCoordinator? queuePersistence;
+    ref.onDispose(() {
+      _controllerDisposed = true;
+      queuePersistence?.dispose();
+    });
     final ownerId = await ref.read(musicPlaybackQueueOwnerIdProvider.future);
+    if (_controllerDisposed || !ref.mounted) {
+      return MusicCenterState(
+        dashboard: MusicDashboard.empty(),
+        tracks: const [],
+        albums: const [],
+        artists: const [],
+        playlists: const [],
+      );
+    }
     final api = ref.read(musicApiProvider);
     final queueStore = ref.read(musicPlaybackQueueStoreProvider);
     _queuePersistence = _MusicQueuePersistenceCoordinator(
@@ -275,11 +290,11 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
       onRemoteFailure: _reportQueuePersistenceFailure,
       onRemoteSuccess: _clearQueuePersistenceError,
     );
-    ref.onDispose(() {
-      _controllerDisposed = true;
-      _queuePersistence.dispose();
-    });
+    queuePersistence = _queuePersistence;
     final loaded = await _loadState(includeSecondary: false);
+    if (_controllerDisposed || !ref.mounted) {
+      return loaded;
+    }
     if (loaded.playMode == MusicPlayMode.shuffle) {
       _startShuffleRound(loaded.playbackItems, loaded.currentItem?.playableKey);
     }
@@ -309,9 +324,9 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
   /// 落地后再写状态，否则会用尚无数据的快照覆盖首帧。
   Future<void> _backfillSecondary() async {
     final generation = _refreshGeneration;
-    // `_partialErrors` 里是首帧已经发布过的错误，可能被用户关掉过；
-    // 直接重新拼接会把旧错误再弹一次，因此只登记本轮新增的部分。
-    var reportedErrorCount = _partialErrors.length;
+    // 每轮次级回填使用独立的局部错误集合，避免与并发主刷新共享字段竞态。
+    final backfillErrors = <String>[];
+    var reportedErrorCount = 0;
     Future<bool> publish({
       MusicDashboard? dashboard,
       List<MusicAlbum>? albums,
@@ -341,8 +356,8 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
         return false;
       }
       final freshErrors =
-          reportedErrorCount < _partialErrors.length
-              ? _partialErrors.sublist(reportedErrorCount)
+          reportedErrorCount < backfillErrors.length
+              ? backfillErrors.sublist(reportedErrorCount)
               : const <String>[];
       final nextDashboard = dashboard;
       final nextAlbums = albums;
@@ -379,7 +394,7 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
                   ].join('；'),
         ),
       );
-      reportedErrorCount = _partialErrors.length;
+      reportedErrorCount = backfillErrors.length;
       return true;
     }
 
@@ -388,13 +403,19 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
     final albumsFuture = _safe(
       () async => (await _api.albums(size: 10)).items,
       <MusicAlbum>[],
+      errors: backfillErrors,
     );
-    final dashboardFuture = _safe(_api.dashboard, MusicDashboard.empty());
+    final dashboardFuture = _safe(
+      _api.dashboard,
+      MusicDashboard.empty(),
+      errors: backfillErrors,
+    );
     final artistsFuture = _safe(
       () async => (await _api.artists(size: 200)).items,
       <MusicArtist>[],
+      errors: backfillErrors,
     );
-    final platformInfoFuture = _safePlatformInfo();
+    final platformInfoFuture = _safePlatformInfo(errors: backfillErrors);
     final albums = await albumsFuture;
     if (!await publish(albums: albums)) {
       return;
@@ -409,6 +430,63 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
       artists: results[1] as List<MusicArtist>,
       platformInfo: results[2] as Map<String, PlatformUserInfo?>,
     );
+  }
+
+  /// 在应用层拉齐在线歌单全部页并随机起播，避免页面先卸载导致 Widget 侧 ref.read 抛异常。
+  Future<void> shuffleOnlinePlaylist(
+    OnlinePlaylist playlist, {
+    required List<MusicPlayableItem> fallbackItems,
+    MusicQueueSource source = MusicQueueSource.transient,
+  }) async {
+    if (_controllerDisposed || !ref.mounted) return;
+    final libraryNotifier = ref.read(musicPlatformLibraryProvider.notifier);
+    final key = '${playlist.platform}:${playlist.playlistId}';
+    while (ref.mounted &&
+        (ref
+                .read(musicPlatformLibraryProvider)
+                .asData
+                ?.value
+                .playlistTracks[key]
+                ?.hasMore ??
+            false)) {
+      final before =
+          ref
+              .read(musicPlatformLibraryProvider)
+              .asData
+              ?.value
+              .playlistTracks[key]
+              ?.items
+              .length ??
+          0;
+      await libraryNotifier.loadMorePlaylistTracks(playlist);
+      if (_controllerDisposed || !ref.mounted) return;
+      final after =
+          ref
+              .read(musicPlatformLibraryProvider)
+              .asData
+              ?.value
+              .playlistTracks[key]
+              ?.items
+              .length ??
+          0;
+      if (after <= before) {
+        break;
+      }
+    }
+    if (_controllerDisposed || !ref.mounted) return;
+    final loaded =
+        ref
+            .read(musicPlatformLibraryProvider)
+            .asData
+            ?.value
+            .playlistTracks[key]
+            ?.items;
+    final fullItems =
+        loaded != null && loaded.isNotEmpty
+            ? loaded.map<MusicPlayableItem>(MusicPlayableItem.online).toList()
+            : List<MusicPlayableItem>.of(fallbackItems);
+    fullItems.shuffle();
+    await playItems(fullItems, startIndex: 0, source: source);
   }
 
   Future<void> refresh() async {
@@ -517,18 +595,21 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
     state = AsyncData(next);
   }
 
-  final List<String> _partialErrors = [];
-
-  Future<T> _safe<T>(Future<T> Function() call, T fallback) async {
+  Future<T> _safe<T>(
+    Future<T> Function() call,
+    T fallback, {
+    List<String>? errors,
+  }) async {
     try {
       return await call();
     } on Exception catch (e) {
-      _partialErrors.add(userFacingErrorText(e));
+      errors?.add(userFacingErrorText(e));
       return fallback;
     }
   }
 
   void _setError(String message) {
+    if (_controllerDisposed || !ref.mounted) return;
     final current = state.asData?.value;
     if (current != null) {
       state = AsyncData(current.copyWith(errorMessage: message));
@@ -536,6 +617,7 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
   }
 
   void clearError() {
+    if (_controllerDisposed || !ref.mounted) return;
     final current = state.asData?.value;
     if (current != null) {
       state = AsyncData(current.copyWith(clearError: true));
@@ -1098,8 +1180,14 @@ extension MusicLibraryMaintenanceCommands on MusicCenterController {
 
 /// 管理外部音乐平台账号状态和登录命令。
 extension MusicPlatformAccountCommands on MusicCenterController {
-  Future<Map<String, PlatformUserInfo?>> _safePlatformInfo() async {
-    final neteaseInfo = await _safe(() => _api.platformInfo('netease'), null);
+  Future<Map<String, PlatformUserInfo?>> _safePlatformInfo({
+    List<String>? errors,
+  }) async {
+    final neteaseInfo = await _safe(
+      () => _api.platformInfo('netease'),
+      null,
+      errors: errors,
+    );
     return {'netease': neteaseInfo};
   }
 
@@ -1175,7 +1263,7 @@ extension MusicCenterStateLoad on MusicCenterController {
         playback?.playbackItems ?? const <MusicPlayableItem>[];
     final playbackIndex = playback?.playbackIndex ?? -1;
     final playMode = playback?.playMode ?? MusicPlayMode.sequential;
-    _partialErrors.clear();
+    final partialErrors = <String>[];
     // 首帧只等本分区必需的请求：曲库首页、歌单、最近播放与恢复队列快照。
     // 仪表盘点、专辑/歌手全量列表与平台账号资料不参与首页渲染，
     // 交给 `_backfillSecondary` 在首帧之后补齐（`includeSecondary` 为 true 时
@@ -1184,38 +1272,44 @@ extension MusicCenterStateLoad on MusicCenterController {
     Future<Object?> deferred(Object? value) => Future<Object?>.value(value);
     final results = await Future.wait(<Future<Object?>>[
       includeSecondary
-          ? _safe(_api.dashboard, MusicDashboard.empty())
+          ? _safe(_api.dashboard, MusicDashboard.empty(), errors: partialErrors)
           : deferred(MusicDashboard.empty()),
       includeSecondary
           ? _safe(
             () async => (await _api.albums(size: 200)).items,
             <MusicAlbum>[],
+            errors: partialErrors,
           )
           : deferred(const <MusicAlbum>[]),
       includeSecondary
           ? _safe(
             () async => (await _api.artists(size: 200)).items,
             <MusicArtist>[],
+            errors: partialErrors,
           )
           : deferred(const <MusicArtist>[]),
-      _safe(() async {
-        final page = await _api.tracks(
-          size: tracksPageSize,
-          sort: tracksSort.apiSortParam,
-        );
-        return _LibraryTracksPage(
-          items: page.items,
-          totalElements: page.totalElements,
-          page: page.page,
-          size: page.size,
-        );
-      }, _LibraryTracksPage.empty()),
-      _safe(_api.playlists, <MusicPlaylist>[]),
-      _safe(_api.recentItems, <MusicRecentEntry>[]),
-      _safe(_api.lastPlayed, null),
+      _safe(
+        () async {
+          final page = await _api.tracks(
+            size: tracksPageSize,
+            sort: tracksSort.apiSortParam,
+          );
+          return _LibraryTracksPage(
+            items: page.items,
+            totalElements: page.totalElements,
+            page: page.page,
+            size: page.size,
+          );
+        },
+        _LibraryTracksPage.empty(),
+        errors: partialErrors,
+      ),
+      _safe(_api.playlists, <MusicPlaylist>[], errors: partialErrors),
+      _safe(_api.recentItems, <MusicRecentEntry>[], errors: partialErrors),
+      _safe(_api.lastPlayed, null, errors: partialErrors),
       _queuePersistence.load(),
       includeSecondary
-          ? _safePlatformInfo()
+          ? _safePlatformInfo(errors: partialErrors)
           : deferred(const <String, PlatformUserInfo?>{}),
     ]);
     final dashboard = results[0] as MusicDashboard;
@@ -1309,13 +1403,13 @@ extension MusicCenterStateLoad on MusicCenterController {
             try {
               resolvedPlan = await _playbackResolver.resolve(fallback);
             } on Object catch (fallbackError) {
-              _partialErrors.add(userFacingErrorText(fallbackError));
+              partialErrors.add(userFacingErrorText(fallbackError));
             }
           } else {
-            _partialErrors.add(userFacingErrorText(error));
+            partialErrors.add(userFacingErrorText(error));
           }
         } else {
-          _partialErrors.add(userFacingErrorText(error));
+          partialErrors.add(userFacingErrorText(error));
         }
       }
     }
@@ -1413,7 +1507,7 @@ extension MusicCenterStateLoad on MusicCenterController {
       lastScanJob: lastScanJob,
       neteaseUserInfo: platformInfo['netease'],
       errorMessage:
-          _partialErrors.isEmpty ? null : _partialErrors.toSet().join('；'),
+          partialErrors.isEmpty ? null : partialErrors.toSet().join('；'),
     );
   }
 

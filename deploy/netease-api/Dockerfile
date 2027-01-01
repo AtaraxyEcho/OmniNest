@@ -2,8 +2,9 @@ FROM node:24-alpine
 
 WORKDIR /app
 
-RUN npm init -y \
-    && npm install --omit=dev NeteaseCloudMusicApi@4.32.0 \
+COPY package.json package-lock.json ./
+
+RUN npm ci --omit=dev \
     && chown -R node:node /app
 
 USER node

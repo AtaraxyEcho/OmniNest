@@ -378,6 +378,7 @@ Future<void> _toggleStorageLocation(
   if (!enabled && !await _confirmDisableStorage(context, l10n, location)) {
     return;
   }
+  if (!context.mounted) return;
   try {
     await ref
         .read(adminOperationsActionsProvider)
@@ -403,6 +404,7 @@ Future<void> _deleteStorageLocation(
   if (!await _confirmDeleteStorage(context, l10n, location)) {
     return;
   }
+  if (!context.mounted) return;
   try {
     await ref
         .read(adminOperationsActionsProvider)

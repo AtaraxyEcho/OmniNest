@@ -32,7 +32,9 @@ public class SecurityHeaderFilter extends OncePerRequestFilter {
         response.setHeader("X-Frame-Options", "SAMEORIGIN");
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("X-Permitted-Cross-Domain-Policies", "none");
-        if (request.isSecure()) {
+        // 生产环境经反代且 forward-headers-strategy: none 时 request.isSecure() 恒为 false，
+        // 同步参考绑定至 OMNINEST_HTTPS_ENABLED 的 refreshCookieSecure 以保持 HSTS 一致。
+        if (request.isSecure() || securityProperties.isRefreshCookieSecure()) {
             response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
         }
         filterChain.doFilter(request, response);

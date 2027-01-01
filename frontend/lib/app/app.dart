@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:omninest/app/appearance/application/appearance_controller.dart';
 import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/app_min_width_guard.dart';
@@ -313,30 +315,13 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp>
         ref.watch(authSessionProvider).asData?.value.isAuthenticated ?? false;
     if (!mobileForm) {
       // 监听 routerDelegate 路由变更：已登录用户在独立路由（如分享页/服务器切换）与工作区之间切换时，
-      // 必须即时切换 DesktopThemeScope 与 DesktopShellHost，避免进入 /portal 后丢失桌面外壳。
-      final routerContent = content;
-      content = ListenableBuilder(
-        listenable: router.routerDelegate,
-        builder: (context, child) {
-          final standaloneRoute =
-              desktopShellModeForPath(desktopActiveRoutePath(router)) ==
-              DesktopShellMode.standalone;
-          if (standaloneRoute) {
-            return TooltipVisibility(
-              visible: false,
-              child: DesktopThemeScope(child: child!),
-            );
-          }
-          if (authenticated) {
-            return DesktopShellHost(
-              router: router,
-              workspaceManagedByRouter: true,
-              child: child!,
-            );
-          }
-          return DesktopThemeScope(child: child!);
-        },
-        child: routerContent,
+      // 必须即时切换 DesktopThemeScope 与 DesktopShellHost，避免进入 /portal 后丢失桌面外壳；
+      // 不能直接用 ListenableBuilder，因为首帧 _RouterState.didChangeDependencies 会同步
+      // notifyListeners，直接 setState 会触发 `markNeedsBuild() called during build`。
+      content = DesktopShellRouteSwitch(
+        router: router,
+        authenticated: authenticated,
+        child: content,
       );
     } else {
       final standaloneRoute =
@@ -452,6 +437,138 @@ bool gatesUnauthenticatedRender({
       path == '/boot' ||
       path.startsWith('/shared/photos/') ||
       path.startsWith('/s/'));
+}
+
+/// 桌面外壳路由切换桥：监听 `GoRouter.routerDelegate`，在独立路由与工作区壳层间切换。
+///
+/// 挂在 `MaterialApp.router(builder: ...)` 中作为 `Router` 的祖先：首帧挂载时
+/// `_RouterState.didChangeDependencies` 会同步调用 `setInitialRoutePath` 并触发
+/// `routerDelegate.notifyListeners()`，因此构建期间的状态变更必须延后至帧尾，
+/// 避免触发 `setState() or markNeedsBuild() called during build`；同时仅在
+/// `standalone` 布尔值实际翻转时重建，跳过常规工作区路由切换的无谓刷新。
+@visibleForTesting
+class DesktopShellRouteSwitch extends StatefulWidget {
+  const DesktopShellRouteSwitch({
+    super.key,
+    required this.router,
+    required this.authenticated,
+    required this.child,
+    this.standaloneBuilder,
+    this.authenticatedBuilder,
+    this.unauthenticatedBuilder,
+  });
+
+  final GoRouter router;
+  final bool authenticated;
+  final Widget child;
+  final Widget Function(BuildContext context, Widget child)? standaloneBuilder;
+  final Widget Function(BuildContext context, Widget child)?
+  authenticatedBuilder;
+  final Widget Function(BuildContext context, Widget child)?
+  unauthenticatedBuilder;
+
+  @override
+  State<DesktopShellRouteSwitch> createState() =>
+      _DesktopShellRouteSwitchState();
+}
+
+class _DesktopShellRouteSwitchState extends State<DesktopShellRouteSwitch> {
+  late bool _standaloneRoute = _isStandalone();
+  bool _firstFrameCompleted = false;
+  bool _refreshScheduled = false;
+
+  bool _isStandalone() =>
+      desktopShellModeForPath(desktopActiveRoutePath(widget.router)) ==
+      DesktopShellMode.standalone;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.router.routerDelegate.addListener(_onRouteChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _firstFrameCompleted = true;
+      if (!mounted) {
+        return;
+      }
+      final current = _isStandalone();
+      if (current != _standaloneRoute) {
+        setState(() => _standaloneRoute = current);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(DesktopShellRouteSwitch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.router != widget.router) {
+      oldWidget.router.routerDelegate.removeListener(_onRouteChanged);
+      widget.router.routerDelegate.addListener(_onRouteChanged);
+      _standaloneRoute = _isStandalone();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.router.routerDelegate.removeListener(_onRouteChanged);
+    super.dispose();
+  }
+
+  void _onRouteChanged() {
+    if (!mounted) {
+      return;
+    }
+    final nextStandalone = _isStandalone();
+    if (nextStandalone == _standaloneRoute) {
+      return;
+    }
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (_firstFrameCompleted && phase == SchedulerPhase.idle) {
+      setState(() => _standaloneRoute = nextStandalone);
+      return;
+    }
+    if (_refreshScheduled) {
+      return;
+    }
+    _refreshScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshScheduled = false;
+      if (!mounted) {
+        return;
+      }
+      final current = _isStandalone();
+      if (current != _standaloneRoute) {
+        setState(() => _standaloneRoute = current);
+      }
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_standaloneRoute) {
+      if (widget.standaloneBuilder != null) {
+        return widget.standaloneBuilder!(context, widget.child);
+      }
+      return TooltipVisibility(
+        visible: false,
+        child: DesktopThemeScope(child: widget.child),
+      );
+    }
+    if (widget.authenticated) {
+      if (widget.authenticatedBuilder != null) {
+        return widget.authenticatedBuilder!(context, widget.child);
+      }
+      return DesktopShellHost(
+        router: widget.router,
+        workspaceManagedByRouter: true,
+        child: widget.child,
+      );
+    }
+    if (widget.unauthenticatedBuilder != null) {
+      return widget.unauthenticatedBuilder!(context, widget.child);
+    }
+    return DesktopThemeScope(child: widget.child);
+  }
 }
 
 /// 未认证渲染遮挡层。

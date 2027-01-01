@@ -218,7 +218,8 @@ class FileManagerServiceTest {
     void listFavoriteFilesOnlyReturnsCurrentUserFavorites() {
         FileNode file = node("starred.pdf", "application/pdf", 1024);
         file.setId(FILE_ID);
-        when(favoriteRepository.findFavoriteNodeIds(eq(OWNER_ID), ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)))
+        when(favoriteRepository.findFavoriteNodeIds(
+                eq(OWNER_ID), eq(false), ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(FILE_ID)));
         when(fileNodeRepository.findAllById(List.of(FILE_ID))).thenReturn(List.of(file));
 

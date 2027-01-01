@@ -3,6 +3,9 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:file_selector/file_selector.dart';
+import 'package:omninest/core/errors/app_exception.dart';
+import 'package:omninest/core/errors/error_codes.dart';
+import 'package:omninest/core/network/api_url_resolver.dart';
 import 'package:omninest/core/network/resumable_file_downloader.dart';
 import 'package:omninest/core/network/resumable_file_ticket.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
@@ -61,11 +64,27 @@ Future<LocalFileSaveResult> saveDownloadUrlToLocalFile({
   required String url,
   required String fileName,
   required int sizeBytes,
+  String? apiBaseUrl,
   String? sha256,
   String errorCodePrefix = 'FILE_DOWNLOAD',
   String temporaryPrefix = 'omninest_download_',
   Dio? dio,
 }) async {
+  // 独立下载 Dio 未绑定 baseUrl：相对路径必须显式经 apiBaseUrl 解析成绝对地址，
+  // 否则会在运行期以不透明的 Dio 主机缺失错误失败。
+  final resolvedUrl =
+      (apiBaseUrl != null && apiBaseUrl.trim().isNotEmpty)
+          ? resolveServerApiUrl(apiBaseUrl, url)
+          : url.trim();
+  final parsed = Uri.tryParse(resolvedUrl);
+  if (parsed == null ||
+      (parsed.scheme != 'http' && parsed.scheme != 'https') ||
+      parsed.host.isEmpty) {
+    throw AppException(
+      code: AppErrorCodes.invalidResponse,
+      message: 'Invalid download URL: must be an absolute HTTP(S) URI',
+    );
+  }
   final targetPath = await resolveLocalSavePath(
     suggestedName: fileName,
     temporaryPrefix: temporaryPrefix,
@@ -76,7 +95,7 @@ Future<LocalFileSaveResult> saveDownloadUrlToLocalFile({
   await downloadResumableFileToPath(
     dio: dio ?? _downloadDio,
     ticket: ResumableFileTicket(
-      downloadUrl: url,
+      downloadUrl: resolvedUrl,
       sizeBytes: sizeBytes,
       sha256: sha256,
       errorCodePrefix: errorCodePrefix,

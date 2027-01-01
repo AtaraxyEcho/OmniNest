@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop.dart';
@@ -78,6 +79,17 @@ Future<BackdropVisualTone> sampleBackdropImageProvider(
   ImageProvider provider, {
   Future<void>? cancelSignal,
 }) async {
+  return await _sampleBackdropImageProviderOrNull(
+        provider,
+        cancelSignal: cancelSignal,
+      ) ??
+      BackdropVisualTone.darkDefault;
+}
+
+Future<BackdropVisualTone?> _sampleBackdropImageProviderOrNull(
+  ImageProvider provider, {
+  Future<void>? cancelSignal,
+}) async {
   final resized = ResizeImage(provider, width: 32, height: 48);
   final stream = resized.resolve(ImageConfiguration.empty);
   final completer = Completer<ui.Image?>();
@@ -108,11 +120,11 @@ Future<BackdropVisualTone> sampleBackdropImageProvider(
   try {
     image = await completer.future;
     if (image == null) {
-      return BackdropVisualTone.darkDefault;
+      return null;
     }
     final byteData = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
     if (byteData == null) {
-      return BackdropVisualTone.darkDefault;
+      return null;
     }
     return sampleRgbaLuminance(
       byteData.buffer.asUint8List(),
@@ -120,16 +132,17 @@ Future<BackdropVisualTone> sampleBackdropImageProvider(
       image.height,
     );
   } on Object {
-    return BackdropVisualTone.darkDefault;
+    return null;
   } finally {
     stream.removeListener(listener);
     image?.dispose();
   }
 }
 
-/// 进程内壁纸明暗采样缓存：同一素材（按 ID 与采样来源键）只采样一次。
+/// 进程内壁纸明暗采样缓存：同一会话与同一素材（按 ID 与采样来源键）只采样一次。
 final Map<String, BackdropVisualTone> _backdropToneCache =
     <String, BackdropVisualTone>{};
+int? _backdropToneCacheEpoch;
 
 /// 为当前选中壁纸提供一次性明暗采样结果。
 ///
@@ -137,6 +150,11 @@ final Map<String, BackdropVisualTone> _backdropToneCache =
 /// - 内置壁纸采样随包静态图；
 /// - 服务端静态图或视频素材复用 `CachedNetworkImageProvider` 缩略图缓存，不额外触发主视频解码。
 final appBackdropToneProvider = FutureProvider<BackdropVisualTone>((ref) async {
+  final epoch = ref.watch(sessionEpochProvider);
+  if (_backdropToneCacheEpoch != epoch) {
+    _backdropToneCache.clear();
+    _backdropToneCacheEpoch = epoch;
+  }
   final asset = ref.watch(
     appBackdropControllerProvider.select(
       (value) => value.asData?.value.selectedBackdrop,
@@ -184,12 +202,15 @@ final appBackdropToneProvider = FutureProvider<BackdropVisualTone>((ref) async {
       cancelCompleter.complete();
     }
   });
-  final sampled = await sampleBackdropImageProvider(
+  final sampled = await _sampleBackdropImageProviderOrNull(
     provider,
     cancelSignal: cancelCompleter.future,
   );
-  if (!cancelCompleter.isCompleted) {
+  // 仅缓存成功采样的结果，避免瞬时网络失败把暗色兜底永久写进缓存。
+  if (sampled != null &&
+      !cancelCompleter.isCompleted &&
+      _backdropToneCacheEpoch == epoch) {
     _backdropToneCache[cacheKey] = sampled;
   }
-  return sampled;
+  return sampled ?? BackdropVisualTone.darkDefault;
 });

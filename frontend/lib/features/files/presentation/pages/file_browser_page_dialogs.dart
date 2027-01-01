@@ -571,109 +571,164 @@ Future<void> _showVersionsDialog({
     );
     return;
   }
+  var versionsFuture = controller.listFileVersions(file.id);
+  var busy = false;
   await showFilesDialog<void>(
     context: context,
     builder: (ctx) {
-      return FilesDialogFrame(
-        title: l10n.filesVersionsTitle,
-        headerLabel: file.isFolder ? 'FOLDER' : file.nodeType,
-        body: SizedBox(
-          width: 420,
-          height: 360,
-          child: FutureBuilder<List<FileVersion>>(
-            future: controller.listFileVersions(file.id),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const AppLoading();
-              }
-              final versions = snapshot.data ?? const <FileVersion>[];
-              if (versions.isEmpty) {
-                return Center(child: Text(l10n.filesVersionsEmpty));
-              }
-              return ListView.builder(
-                itemCount: versions.length,
-                itemBuilder: (context, index) {
-                  final version = versions[index];
-                  final subtitle = [
-                    if (version.createdAt != null)
-                      version.createdAt!.toIso8601String().substring(0, 19),
-                    if (version.remark != null && version.remark!.isNotEmpty)
-                      version.remark!,
-                  ].join(' · ');
-                  return ListTile(
-                    title: Text(
-                      version.isCurrent
-                          ? '#${version.versionNo} · ${l10n.filesVersionsCurrent}'
-                          : '#${version.versionNo} · ${version.changeType}',
-                    ),
-                    subtitle: Text(subtitle),
-                    trailing:
-                        version.isCurrent || version.id.isEmpty
-                            ? null
-                            : TextButton(
-                              onPressed: () async {
-                                final navigator = Navigator.of(ctx);
-                                final ok = await _runFileAction(
-                                  context,
-                                  () async {
-                                    await controller.restoreFileVersion(
-                                      file,
-                                      version.id,
-                                    );
-                                  },
-                                );
-                                if (!ok) {
-                                  return;
-                                }
-                                if (context.mounted) {
-                                  showOmniFeedback(
-                                    context,
-                                    l10n.filesVersionsRestored,
-                                    severity: OmniFeedbackSeverity.success,
-                                  );
-                                }
-                                if (navigator.canPop()) {
-                                  navigator.pop();
-                                }
-                              },
-                              child: Text(l10n.filesVersionsRestore),
-                            ),
+      return StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          return FilesDialogFrame(
+            title: l10n.filesVersionsTitle,
+            headerLabel: file.isFolder ? 'FOLDER' : file.nodeType,
+            body: SizedBox(
+              width: 420,
+              height: 360,
+              child: FutureBuilder<List<FileVersion>>(
+                future: versionsFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const AppLoading();
+                  }
+                  if (snapshot.hasError) {
+                    final message = userFacingErrorText(
+                      snapshot.error!,
+                      l10n: l10n,
+                    );
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(message, textAlign: TextAlign.center),
+                          const SizedBox(height: 12),
+                          TextButton(
+                            onPressed:
+                                busy
+                                    ? null
+                                    : () => setDialogState(() {
+                                      versionsFuture = controller
+                                          .listFileVersions(file.id);
+                                    }),
+                            child: Text(l10n.coreRetry),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  final versions = snapshot.data ?? const <FileVersion>[];
+                  if (versions.isEmpty) {
+                    return Center(child: Text(l10n.filesVersionsEmpty));
+                  }
+                  return ListView.builder(
+                    itemCount: versions.length,
+                    itemBuilder: (context, index) {
+                      final version = versions[index];
+                      final subtitle = [
+                        if (version.createdAt != null)
+                          version.createdAt!.toIso8601String().substring(0, 19),
+                        if (version.remark != null &&
+                            version.remark!.isNotEmpty)
+                          version.remark!,
+                      ].join(' · ');
+                      return ListTile(
+                        title: Text(
+                          version.isCurrent
+                              ? '#${version.versionNo} · ${l10n.filesVersionsCurrent}'
+                              : '#${version.versionNo} · ${version.changeType}',
+                        ),
+                        subtitle: Text(subtitle),
+                        trailing:
+                            version.isCurrent || version.id.isEmpty
+                                ? null
+                                : TextButton(
+                                  onPressed:
+                                      busy
+                                          ? null
+                                          : () async {
+                                            setDialogState(() => busy = true);
+                                            final ok = await _runFileAction(
+                                              context,
+                                              () async {
+                                                await controller
+                                                    .restoreFileVersion(
+                                                      file,
+                                                      version.id,
+                                                    );
+                                              },
+                                            );
+                                            if (ctx.mounted) {
+                                              setDialogState(
+                                                () => busy = false,
+                                              );
+                                            }
+                                            if (!ok) {
+                                              return;
+                                            }
+                                            if (context.mounted) {
+                                              showOmniFeedback(
+                                                context,
+                                                l10n.filesVersionsRestored,
+                                                severity:
+                                                    OmniFeedbackSeverity
+                                                        .success,
+                                              );
+                                            }
+                                            if (ctx.mounted &&
+                                                Navigator.of(ctx).canPop()) {
+                                              Navigator.of(ctx).pop();
+                                            }
+                                          },
+                                  child: Text(l10n.filesVersionsRestore),
+                                ),
+                      );
+                    },
                   );
                 },
-              );
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              final navigator = Navigator.of(ctx);
-              // file_selector 的 XFile 在 Web 下没有 path 但可流式读取，与常规
-              // 上传走同一条链路；FilePicker 取 path 在 Web 会静默失败。
-              final picked = await FilePick.openSingleFile();
-              if (picked == null || !context.mounted) {
-                return;
-              }
-              final ok = await _runFileAction(context, () async {
-                await controller.replaceFileWithNewVersion(file, picked);
-              });
-              if (!ok) {
-                return;
-              }
-              if (context.mounted) {
-                showOmniFeedback(context, l10n.filesOpSaveVersion);
-              }
-              if (navigator.canPop()) {
-                navigator.pop();
-              }
-            },
-            child: Text(l10n.filesOpSaveVersion),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
-          ),
-        ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed:
+                    busy
+                        ? null
+                        : () async {
+                          // file_selector 的 XFile 在 Web 下没有 path 但可流式读取，与常规
+                          // 上传走同一条链路；FilePicker 取 path 在 Web 会静默失败。
+                          final picked = await FilePick.openSingleFile();
+                          if (picked == null || !context.mounted) {
+                            return;
+                          }
+                          if (ctx.mounted) {
+                            setDialogState(() => busy = true);
+                          }
+                          final ok = await _runFileAction(context, () async {
+                            await controller.replaceFileWithNewVersion(
+                              file,
+                              picked,
+                            );
+                          });
+                          if (ctx.mounted) {
+                            setDialogState(() => busy = false);
+                          }
+                          if (!ok) {
+                            return;
+                          }
+                          if (context.mounted) {
+                            showOmniFeedback(context, l10n.filesOpSaveVersion);
+                          }
+                          if (ctx.mounted && Navigator.of(ctx).canPop()) {
+                            Navigator.of(ctx).pop();
+                          }
+                        },
+                child: Text(l10n.filesOpSaveVersion),
+              ),
+              TextButton(
+                onPressed: busy ? null : () => Navigator.of(ctx).pop(),
+                child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+              ),
+            ],
+          );
+        },
       );
     },
   );

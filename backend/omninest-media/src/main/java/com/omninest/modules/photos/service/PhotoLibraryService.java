@@ -47,13 +47,16 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 照片库服务，提供浏览、搜索、收藏和删除功能。
@@ -92,16 +95,34 @@ public class PhotoLibraryService {
     private final SystemInstanceConfigService systemInstanceConfigService;
     private final PhotosRuntimeConfigService photosRuntimeConfigService;
     private final PhotoDtoAssembler photoDtoAssembler;
+    private TransactionTemplate readOnlyTransactionTemplate;
+
+    @Autowired(required = false)
+    void setTransactionManager(PlatformTransactionManager transactionManager) {
+        if (transactionManager != null) {
+            TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setReadOnly(true);
+            this.readOnlyTransactionTemplate = template;
+        }
+    }
 
     /**
      * 照片仪表盘，返回统计数据和近期/收藏照片（缓存 3 分钟）。
+     *
+     * <p>缓存查询放在数据库事务外，避免命中 Redis 缓存时也占用数据库连接；仅缓存未命中回源时开短只读事务。</p>
      */
-    @Transactional(readOnly = true)
     public PhotoDashboardDto dashboard(UUID ownerUserId) {
         String cacheKey = "omninest:dashboard:photo:" + ownerUserId;
         return readThroughCache.getOrLoad(cacheKey, Duration.ofMinutes(3),
-                () -> loadDashboard(ownerUserId),
+                () -> loadDashboardInReadOnlyTx(ownerUserId),
                 PhotoDashboardDto.class);
+    }
+
+    private PhotoDashboardDto loadDashboardInReadOnlyTx(UUID ownerUserId) {
+        if (readOnlyTransactionTemplate == null) {
+            return loadDashboard(ownerUserId);
+        }
+        return readOnlyTransactionTemplate.execute(status -> loadDashboard(ownerUserId));
     }
 
     /**

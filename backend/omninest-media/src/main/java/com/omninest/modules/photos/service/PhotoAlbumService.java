@@ -44,11 +44,14 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 照片相册服务，提供相册增删改查及照片管理功能。
@@ -72,6 +75,14 @@ public class PhotoAlbumService {
     private final ResourceShareLinkService resourceShareLinkService;
     private final MediaSyncEventService syncEventService;
     private final RateLimitService rateLimitService;
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired(required = false)
+    void setTransactionManager(PlatformTransactionManager transactionManager) {
+        if (transactionManager != null) {
+            this.transactionTemplate = new TransactionTemplate(transactionManager);
+        }
+    }
 
     @Transactional(readOnly = true)
     public List<PhotoAlbumDto> listAlbums(UUID ownerUserId) {
@@ -371,9 +382,16 @@ public class PhotoAlbumService {
                 rawToken, password, "PHOTO_ITEM", clientAddress);
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public PhotoItemDto accessSharedPhoto(String rawToken, String sessionToken, String clientAddress) {
+        // Redis 限流必须在数据库事务外执行，避免高并发公开分享请求在限流阶段占用数据库连接。
         requirePhotoShareRateLimit(rawToken, clientAddress);
+        if (transactionTemplate == null) {
+            return loadSharedPhoto(rawToken, sessionToken);
+        }
+        return transactionTemplate.execute(status -> loadSharedPhoto(rawToken, sessionToken));
+    }
+
+    private PhotoItemDto loadSharedPhoto(String rawToken, String sessionToken) {
         ResourceShareLinkDto link = resourceShareLinkService.requireSession(
                 rawToken, sessionToken, "PHOTO_ITEM");
         PhotoItem photo = photoItemRepository.findById(link.resourceId())
@@ -514,7 +532,6 @@ public class PhotoAlbumService {
                 rawToken, password, "PHOTO_ALBUM", clientAddress);
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public PhotoSharedAlbumDto accessSharedAlbum(
             String rawToken,
             String sessionToken,
@@ -522,7 +539,20 @@ public class PhotoAlbumService {
             int page,
             int size
     ) {
+        // Redis 限流必须在数据库事务外执行，避免公开相册请求在限流阶段占用数据库连接。
         requirePhotoShareRateLimit(rawToken, clientAddress);
+        if (transactionTemplate == null) {
+            return loadSharedAlbum(rawToken, sessionToken, page, size);
+        }
+        return transactionTemplate.execute(status -> loadSharedAlbum(rawToken, sessionToken, page, size));
+    }
+
+    private PhotoSharedAlbumDto loadSharedAlbum(
+            String rawToken,
+            String sessionToken,
+            int page,
+            int size
+    ) {
         ResourceShareLinkDto link = resourceShareLinkService.requireSession(
                 rawToken, sessionToken, "PHOTO_ALBUM");
         UUID albumId = link.resourceId();

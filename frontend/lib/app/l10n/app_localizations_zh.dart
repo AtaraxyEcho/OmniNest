@@ -18109,4 +18109,176 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get videoAutoplayNext => '自动连播下一集';
+
+  @override
+  String get accountEntryBackdropDefaultSubtitle => '壁纸与环境氛围';
+
+  @override
+  String accountEntryBackdropActiveSubtitle(String title) {
+    return '当前壁纸 · $title';
+  }
+
+  @override
+  String get photosInspectorDetailsTitle => '文件与拍摄详情';
+
+  @override
+  String get photosInspectorAddedAt => '添加时间';
+
+  @override
+  String get photosInspectorFormatAndSize => '格式与大小';
+
+  @override
+  String get photosInspectorCoordsCopied => '已复制坐标';
+
+  @override
+  String get readerOpdsSectionTitle => 'OPDS 外部阅读器接入';
+
+  @override
+  String get readerOpdsEnabledBadge => '已启用';
+
+  @override
+  String get readerOpdsDisabledBadge => '默认关闭（请在系统配置开启 reader.opds.enabled）';
+
+  @override
+  String get readerOpdsGenerateToken => '生成令牌';
+
+  @override
+  String get readerOpdsDialogCreateTitle => '生成 OPDS 独立应用令牌';
+
+  @override
+  String get readerOpdsDialogCreateDesc =>
+      '此令牌仅供 KOReader、静读天下、Panels 等外部阅读器通过 HTTP Basic 认证访问书库，绝不暴露账号主密码。';
+
+  @override
+  String get readerOpdsClientLabel => '设备或客户端名称';
+
+  @override
+  String get readerOpdsClientHint => '例如：Kindle KOReader / iPad Panels';
+
+  @override
+  String get readerOpdsValidDaysLabel => '有效天数（留空则长期有效）';
+
+  @override
+  String get readerOpdsTokenCreatedTitle => '令牌已生成（仅显示一次）';
+
+  @override
+  String get readerOpdsTokenCreatedDesc =>
+      '请立即复制下方令牌，作为外部阅读器 HTTP Basic 认证的密码（用户名为当前登录账号）。关闭后将无法再次查看明文。';
+
+  @override
+  String get readerOpdsCopyToken => '复制令牌';
+
+  @override
+  String get readerOpdsTokenSavedAck => '我已妥善保存';
+
+  @override
+  String readerOpdsCopiedFeedback(String label) {
+    return '已复制 $label';
+  }
+
+  @override
+  String get readerOpdsTokenLabel => 'OPDS 令牌';
+
+  @override
+  String readerOpdsRevokedFeedback(String label) {
+    return '已吊销令牌「$label」';
+  }
+
+  @override
+  String get readerOpdsEndpoint12Label =>
+      'OPDS 1.2 (Atom XML · KOReader / 静读天下)';
+
+  @override
+  String get readerOpdsEndpoint20Label => 'OPDS 2.0 (JSON · Thorium / Panels)';
+
+  @override
+  String get readerOpdsEndpoint12CopyLabel => 'OPDS 1.2 地址';
+
+  @override
+  String get readerOpdsEndpoint20CopyLabel => 'OPDS 2.0 地址';
+
+  @override
+  String get readerOpdsCopyUrlTooltip => '复制地址';
+
+  @override
+  String get readerOpdsEmptyTokens => '尚未创建 OPDS 令牌。点击上方「生成令牌」为外部阅读器签发独立只读凭据。';
+
+  @override
+  String readerOpdsTokenPrefixMeta(String prefix, String usage) {
+    return '前缀 $prefix... · $usage';
+  }
+
+  @override
+  String readerOpdsLastUsedAt(String date) {
+    return '最近使用 $date';
+  }
+
+  @override
+  String get readerOpdsNeverUsed => '尚未使用';
+
+  @override
+  String get readerOpdsRevokeAction => '吊销';
+
+  @override
+  String readerDuplicatesTitle(int count) {
+    return '语义重复书审计 ($count)';
+  }
+
+  @override
+  String get readerDuplicatesRescan => '重新扫描';
+
+  @override
+  String get readerDuplicatesMigrateNotes => '合并时迁移批注、书签与书单归属';
+
+  @override
+  String get readerDuplicatesDeleteSources => '同步删除冗余副本的源文件';
+
+  @override
+  String get readerDuplicatesEmpty => '未检测到跨格式或同 ISBN 的疑似重复书目。';
+
+  @override
+  String get readerDuplicatesMatchIsbn => '同 ISBN';
+
+  @override
+  String get readerDuplicatesMatchTitleAuthor => '同名同作者';
+
+  @override
+  String get readerDuplicatesMerging => '合并中...';
+
+  @override
+  String get readerDuplicatesKeepAndMerge => '保留所选并合并';
+
+  @override
+  String get readerDuplicatesConfirmDeleteTitle => '确认合并并永久删除源文件？';
+
+  @override
+  String readerDuplicatesConfirmDeleteBody(int count) {
+    return '将保留所选版本并永久删除其余 $count 份冗余副本的网盘源文件（不可恢复）。是否继续？';
+  }
+
+  @override
+  String get readerDuplicatesConfirmDeleteAction => '确认合并并删除';
+
+  @override
+  String readerDuplicatesMergedFeedback(
+    int removed,
+    int annotations,
+    int bookmarks,
+    int collections,
+  ) {
+    return '已合并 $removed 份副本（迁移批注 $annotations、书签 $bookmarks、书单 $collections）';
+  }
+
+  @override
+  String readerDuplicatesCandidateMeta(
+    String size,
+    int percent,
+    int annotations,
+    int bookmarks,
+  ) {
+    return '$size · $percent% · 批注 $annotations · 书签 $bookmarks';
+  }
+
+  @override
+  String get adminConfigInvalidNumber => '请输入有效的数值';
 }

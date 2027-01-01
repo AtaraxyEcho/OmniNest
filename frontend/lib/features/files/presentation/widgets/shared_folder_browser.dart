@@ -297,9 +297,10 @@ class _SharedFolderBrowserState extends ConsumerState<SharedFolderBrowser> {
       if (!mounted) {
         return;
       }
+      final reason = describeUserFacingError(error, l10n: l10n).displayMessage;
       showOmniFeedback(
         context,
-        '${l10n.filesDownloadFailed}: $error',
+        '${l10n.filesDownloadFailed}: $reason',
         severity: OmniFeedbackSeverity.error,
       );
     }

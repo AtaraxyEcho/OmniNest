@@ -1342,7 +1342,9 @@ extension MusicPlaybackHelpers on MusicCenterController {
         );
       }
     } on Object catch (error) {
-      _partialErrors.add(userFacingErrorText(error));
+      if (kDebugMode) {
+        devLog('[MusicHistory] 记录播放历史失败: ${error.runtimeType}');
+      }
     }
   }
 

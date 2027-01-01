@@ -72,8 +72,9 @@ class _ReaderOpdsTokensSectionState
   }
 
   Future<void> _copyText(String text, String label) async {
+    final l10n = AppLocalizations.of(context);
     await Clipboard.setData(ClipboardData(text: text));
-    _notify('已复制 $label');
+    _notify(l10n.readerOpdsCopiedFeedback(label));
   }
 
   Future<void> _openCreateTokenDialog() async {
@@ -84,7 +85,7 @@ class _ReaderOpdsTokensSectionState
       context: context,
       builder:
           (ctx) => AlertDialog(
-            title: const Text('生成 OPDS 独立应用令牌'),
+            title: Text(l10n.readerOpdsDialogCreateTitle),
             content: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420, minWidth: 280),
               child: Column(
@@ -92,7 +93,7 @@ class _ReaderOpdsTokensSectionState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '此令牌仅供 KOReader、静读天下、Panels 等外部阅读器通过 HTTP Basic 认证访问书库，绝不暴露账号主密码。',
+                    l10n.readerOpdsDialogCreateDesc,
                     style: TextStyle(
                       fontSize: AppTypography.bodySmall,
                       color: Theme.of(ctx).colorScheme.onSurfaceVariant,
@@ -103,17 +104,17 @@ class _ReaderOpdsTokensSectionState
                     controller: labelCtrl,
                     autofocus: true,
                     maxLength: 120,
-                    decoration: const InputDecoration(
-                      labelText: '设备或客户端名称',
-                      hintText: '例如：Kindle KOReader / iPad Panels',
+                    decoration: InputDecoration(
+                      labelText: l10n.readerOpdsClientLabel,
+                      hintText: l10n.readerOpdsClientHint,
                     ),
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: daysCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: '有效天数（留空则长期有效）',
+                    decoration: InputDecoration(
+                      labelText: l10n.readerOpdsValidDaysLabel,
                       hintText: '365',
                     ),
                   ),
@@ -127,7 +128,7 @@ class _ReaderOpdsTokensSectionState
               ),
               FilledButton(
                 onPressed: () => Navigator.of(ctx).pop(true),
-                child: const Text('生成令牌'),
+                child: Text(l10n.readerOpdsGenerateToken),
               ),
             ],
           ),
@@ -148,7 +149,7 @@ class _ReaderOpdsTokensSectionState
         context: context,
         builder:
             (ctx) => AlertDialog(
-              title: const Text('令牌已生成（仅显示一次）'),
+              title: Text(l10n.readerOpdsTokenCreatedTitle),
               content: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 460, minWidth: 280),
                 child: Column(
@@ -156,7 +157,7 @@ class _ReaderOpdsTokensSectionState
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      '请立即复制下方令牌，作为外部阅读器 HTTP Basic 认证的密码（用户名为当前登录账号）。关闭后将无法再次查看明文。',
+                      l10n.readerOpdsTokenCreatedDesc,
                       style: TextStyle(
                         fontSize: AppTypography.bodySmall,
                         color: Theme.of(ctx).colorScheme.onSurfaceVariant,
@@ -184,13 +185,15 @@ class _ReaderOpdsTokensSectionState
               actions: [
                 TextButton.icon(
                   onPressed:
-                      () => unawaited(_copyText(created.rawToken, 'OPDS 令牌')),
+                      () => unawaited(
+                        _copyText(created.rawToken, l10n.readerOpdsTokenLabel),
+                      ),
                   icon: const Icon(Icons.copy_rounded, size: 16),
-                  label: const Text('复制令牌'),
+                  label: Text(l10n.readerOpdsCopyToken),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('我已妥善保存'),
+                  child: Text(l10n.readerOpdsTokenSavedAck),
                 ),
               ],
             ),
@@ -208,7 +211,7 @@ class _ReaderOpdsTokensSectionState
     setState(() => _busy = true);
     try {
       await ref.read(readerOpdsOverviewProvider.notifier).revokeToken(token.id);
-      _notify('已吊销令牌「${token.label}」');
+      _notify(l10n.readerOpdsRevokedFeedback(token.label));
     } on Object catch (error) {
       if (!mounted) return;
       _notify(userFacingErrorText(error, l10n: l10n), isError: true);
@@ -219,6 +222,7 @@ class _ReaderOpdsTokensSectionState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final overviewAsync = ref.watch(readerOpdsOverviewProvider);
     final overview = overviewAsync.asData?.value ?? const ReaderOpdsOverview();
     final skin = widget.isDesktop ? DesktopSkin.of(context) : null;
@@ -248,10 +252,10 @@ class _ReaderOpdsTokensSectionState
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (widget.isDesktop)
-              const DesktopEyebrow('OPDS 外部阅读器接入')
+              DesktopEyebrow(l10n.readerOpdsSectionTitle)
             else
               Text(
-                'OPDS 外部阅读器接入',
+                l10n.readerOpdsSectionTitle,
                 style: TextStyle(
                   color: muted,
                   fontSize: AppTypography.labelMicro,
@@ -277,8 +281,8 @@ class _ReaderOpdsTokensSectionState
                   ),
                   child: Text(
                     overview.enabled
-                        ? '已启用'
-                        : '默认关闭（请在系统配置开启 reader.opds.enabled）',
+                        ? l10n.readerOpdsEnabledBadge
+                        : l10n.readerOpdsDisabledBadge,
                     style: TextStyle(
                       color: overview.enabled ? accent : muted,
                       fontSize: AppTypography.labelMicro,
@@ -288,7 +292,7 @@ class _ReaderOpdsTokensSectionState
                 ),
                 if (widget.isDesktop)
                   DesktopButton(
-                    label: '生成令牌',
+                    label: l10n.readerOpdsGenerateToken,
                     icon: DesktopIcons.plus,
                     variant: DesktopButtonVariant.soft,
                     onPressed: _busy ? null : _openCreateTokenDialog,
@@ -297,7 +301,7 @@ class _ReaderOpdsTokensSectionState
                   FilledButton.tonalIcon(
                     onPressed: _busy ? null : _openCreateTokenDialog,
                     icon: const Icon(Icons.key_rounded, size: 15),
-                    label: const Text('生成令牌'),
+                    label: Text(l10n.readerOpdsGenerateToken),
                   ),
               ],
             ),
@@ -305,26 +309,34 @@ class _ReaderOpdsTokensSectionState
         ),
         const SizedBox(height: 12),
         _OpdsEndpointRow(
-          label: 'OPDS 1.2 (Atom XML · KOReader / 静读天下)',
+          label: l10n.readerOpdsEndpoint12Label,
           url: v12Url,
+          copyTooltip: l10n.readerOpdsCopyUrlTooltip,
           ink: ink,
           muted: muted,
           line: line,
-          onCopy: () => unawaited(_copyText(v12Url, 'OPDS 1.2 地址')),
+          onCopy:
+              () => unawaited(
+                _copyText(v12Url, l10n.readerOpdsEndpoint12CopyLabel),
+              ),
         ),
         const SizedBox(height: 8),
         _OpdsEndpointRow(
-          label: 'OPDS 2.0 (JSON · Thorium / Panels)',
+          label: l10n.readerOpdsEndpoint20Label,
           url: v20Url,
+          copyTooltip: l10n.readerOpdsCopyUrlTooltip,
           ink: ink,
           muted: muted,
           line: line,
-          onCopy: () => unawaited(_copyText(v20Url, 'OPDS 2.0 地址')),
+          onCopy:
+              () => unawaited(
+                _copyText(v20Url, l10n.readerOpdsEndpoint20CopyLabel),
+              ),
         ),
         const SizedBox(height: 14),
         if (overview.tokens.isEmpty)
           Text(
-            '尚未创建 OPDS 令牌。点击上方「生成令牌」为外部阅读器签发独立只读凭据。',
+            l10n.readerOpdsEmptyTokens,
             style:
                 widget.isDesktop
                     ? DesktopType.dense(muted)
@@ -354,8 +366,14 @@ class _ReaderOpdsTokensSectionState
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '前缀 ${overview.tokens[i].tokenPrefix}... · '
-                          '${overview.tokens[i].lastUsedAt != null ? '最近使用 ${_shortDate(overview.tokens[i].lastUsedAt!)}' : '尚未使用'}',
+                          l10n.readerOpdsTokenPrefixMeta(
+                            overview.tokens[i].tokenPrefix,
+                            overview.tokens[i].lastUsedAt != null
+                                ? l10n.readerOpdsLastUsedAt(
+                                  _shortDate(overview.tokens[i].lastUsedAt!),
+                                )
+                                : l10n.readerOpdsNeverUsed,
+                          ),
                           style: TextStyle(
                             color: muted,
                             fontSize: AppTypography.labelSmall,
@@ -368,7 +386,7 @@ class _ReaderOpdsTokensSectionState
                     onPressed:
                         _busy ? null : () => _revokeToken(overview.tokens[i]),
                     child: Text(
-                      '吊销',
+                      l10n.readerOpdsRevokeAction,
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.error,
                         fontSize: AppTypography.labelSmall,
@@ -388,6 +406,7 @@ class _OpdsEndpointRow extends StatelessWidget {
   const _OpdsEndpointRow({
     required this.label,
     required this.url,
+    required this.copyTooltip,
     required this.ink,
     required this.muted,
     required this.line,
@@ -396,6 +415,7 @@ class _OpdsEndpointRow extends StatelessWidget {
 
   final String label;
   final String url;
+  final String copyTooltip;
   final Color ink;
   final Color muted;
   final Color line;
@@ -437,7 +457,7 @@ class _OpdsEndpointRow extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: '复制地址',
+            tooltip: copyTooltip,
             visualDensity: VisualDensity.compact,
             onPressed: onCopy,
             icon: Icon(Icons.copy_rounded, size: 16, color: muted),
@@ -495,9 +515,9 @@ class _ReaderDuplicatesSectionState
         context: context,
         builder:
             (ctx) => AlertDialog(
-              title: const Text('确认合并并永久删除源文件？'),
+              title: Text(l10n.readerDuplicatesConfirmDeleteTitle),
               content: Text(
-                '将保留所选版本并永久删除其余 ${removeIds.length} 份冗余副本的网盘源文件（不可恢复）。是否继续？',
+                l10n.readerDuplicatesConfirmDeleteBody(removeIds.length),
               ),
               actions: [
                 TextButton(
@@ -506,7 +526,7 @@ class _ReaderDuplicatesSectionState
                 ),
                 FilledButton(
                   onPressed: () => Navigator.of(ctx).pop(true),
-                  child: const Text('确认合并并删除'),
+                  child: Text(l10n.readerDuplicatesConfirmDeleteAction),
                 ),
               ],
             ),
@@ -525,7 +545,12 @@ class _ReaderDuplicatesSectionState
             deleteSourceFiles: _deleteSourceFiles,
           );
       _notify(
-        '已合并 ${result.removedItemIds.length} 份副本（迁移批注 ${result.migratedAnnotations}、书签 ${result.migratedBookmarks}、书单 ${result.migratedCollections}）',
+        l10n.readerDuplicatesMergedFeedback(
+          result.removedItemIds.length,
+          result.migratedAnnotations,
+          result.migratedBookmarks,
+          result.migratedCollections,
+        ),
       );
     } on Object catch (error) {
       if (!mounted) return;
@@ -537,6 +562,7 @@ class _ReaderDuplicatesSectionState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final groupsAsync = ref.watch(readerDuplicatesProvider);
     final groups = groupsAsync.asData?.value ?? const <ReaderDuplicateGroup>[];
     final skin = widget.isDesktop ? DesktopSkin.of(context) : null;
@@ -562,9 +588,11 @@ class _ReaderDuplicatesSectionState
             Expanded(
               child:
                   widget.isDesktop
-                      ? DesktopEyebrow('语义重复书审计 (${groups.length})')
+                      ? DesktopEyebrow(
+                        l10n.readerDuplicatesTitle(groups.length),
+                      )
                       : Text(
-                        '语义重复书审计 (${groups.length})',
+                        l10n.readerDuplicatesTitle(groups.length),
                         style: TextStyle(
                           color: muted,
                           fontSize: AppTypography.labelMicro,
@@ -575,7 +603,7 @@ class _ReaderDuplicatesSectionState
             ),
             if (widget.isDesktop)
               DesktopButton(
-                label: '重新扫描',
+                label: l10n.readerDuplicatesRescan,
                 icon: DesktopIcons.retry,
                 variant: DesktopButtonVariant.ghost,
                 onPressed: () => ref.invalidate(readerDuplicatesProvider),
@@ -584,7 +612,7 @@ class _ReaderDuplicatesSectionState
               TextButton.icon(
                 onPressed: () => ref.invalidate(readerDuplicatesProvider),
                 icon: const Icon(Icons.refresh_rounded, size: 16),
-                label: const Text('重新扫描'),
+                label: Text(l10n.readerDuplicatesRescan),
               ),
           ],
         ),
@@ -601,7 +629,7 @@ class _ReaderDuplicatesSectionState
                   onChanged: (v) => setState(() => _migrateNotes = v ?? true),
                 ),
                 Text(
-                  '合并时迁移批注、书签与书单归属',
+                  l10n.readerDuplicatesMigrateNotes,
                   style: TextStyle(
                     color: ink,
                     fontSize: AppTypography.bodySmall,
@@ -618,7 +646,7 @@ class _ReaderDuplicatesSectionState
                       (v) => setState(() => _deleteSourceFiles = v ?? false),
                 ),
                 Text(
-                  '同步删除冗余副本的源文件',
+                  l10n.readerDuplicatesDeleteSources,
                   style: TextStyle(
                     color: muted,
                     fontSize: AppTypography.bodySmall,
@@ -631,7 +659,7 @@ class _ReaderDuplicatesSectionState
         const SizedBox(height: 12),
         if (groups.isEmpty)
           Text(
-            '未检测到跨格式或同 ISBN 的疑似重复书目。',
+            l10n.readerDuplicatesEmpty,
             style:
                 widget.isDesktop
                     ? DesktopType.dense(muted)
@@ -664,7 +692,9 @@ class _ReaderDuplicatesSectionState
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          group.matchReason == 'ISBN' ? '同 ISBN' : '同名同作者',
+                          group.matchReason == 'ISBN'
+                              ? l10n.readerDuplicatesMatchIsbn
+                              : l10n.readerDuplicatesMatchTitleAuthor,
                           style: TextStyle(
                             color: accent,
                             fontSize: AppTypography.labelMicro,
@@ -692,8 +722,8 @@ class _ReaderDuplicatesSectionState
                                 : () => unawaited(_mergeGroup(group)),
                         child: Text(
                           _mergingGroupKey == group.groupKey
-                              ? '合并中...'
-                              : '保留所选并合并',
+                              ? l10n.readerDuplicatesMerging
+                              : l10n.readerDuplicatesKeepAndMerge,
                         ),
                       ),
                     ],
@@ -743,6 +773,7 @@ class _DuplicateCandidateRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final sizeMb =
         candidate.fileSizeBytes > 0
             ? '${(candidate.fileSizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB'
@@ -780,7 +811,12 @@ class _DuplicateCandidateRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text(
-              '$sizeMb · $displayPercent% · 批注 ${candidate.annotationCount} · 书签 ${candidate.bookmarkCount}',
+              l10n.readerDuplicatesCandidateMeta(
+                sizeMb,
+                displayPercent,
+                candidate.annotationCount,
+                candidate.bookmarkCount,
+              ),
               style: TextStyle(
                 color: muted,
                 fontSize: AppTypography.labelMicro,

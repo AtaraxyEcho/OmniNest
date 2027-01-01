@@ -25,6 +25,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -104,7 +105,8 @@ public class RcloneContentProvider implements FileContentProvider {
     public FileContentStream open(FileNode node) {
         ResolvedRcloneNode resolved = resolveNode(node);
         ensureRemoteReady(resolved.account());
-        RcloneGateway.ServeRangeStream stream = rcloneGateway.openServeRange(
+        RcloneGateway.ServeRangeStream stream = openServeRangeWithAuthRetry(
+                resolved.account(),
                 resolved.remoteName(),
                 resolved.fullPath(),
                 0L,
@@ -231,7 +233,8 @@ public class RcloneContentProvider implements FileContentProvider {
         }
         return new MediaDeliveryTarget.StreamRange(
                 (offset, length) -> {
-                    RcloneGateway.ServeRangeStream stream = rcloneGateway.openServeRange(
+                    RcloneGateway.ServeRangeStream stream = openServeRangeWithAuthRetry(
+                            resolved.account(),
                             resolved.remoteName(),
                             resolved.fullPath(),
                             offset,
@@ -245,6 +248,51 @@ public class RcloneContentProvider implements FileContentProvider {
                 node.getMimeType(),
                 resolved.reference().getProviderEtag()
         );
+    }
+
+    /**
+     * 打开远端切片流；若因 OAuth 令牌过期导致远端拒绝，驱逐本地就绪缓存并刷新一次 remote 后重试。
+     */
+    private RcloneGateway.ServeRangeStream openServeRangeWithAuthRetry(
+            StorageExternalAccount account,
+            String remoteName,
+            String fullPath,
+            long offset,
+            long length
+    ) {
+        try {
+            return rcloneGateway.openServeRange(remoteName, fullPath, offset, length);
+        } catch (RuntimeException firstFailure) {
+            if (!isPotentialAuthFailure(firstFailure)) {
+                throw firstFailure;
+            }
+            evictRemoteReady(account.getId());
+            StorageExternalAccount fresh = externalAccountRepository.findById(account.getId()).orElse(account);
+            externalStorageService.prepareUsableRemote(fresh);
+            remoteReadyCache.put(remoteCacheKey(fresh), Boolean.TRUE);
+            return rcloneGateway.openServeRange(
+                    externalStorageService.toRemoteName(fresh), fullPath, offset, length);
+        }
+    }
+
+    private boolean isPotentialAuthFailure(RuntimeException exception) {
+        String message = exception.getMessage();
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        String lower = message.toLowerCase(Locale.ROOT);
+        return lower.contains("401")
+                || lower.contains("unauthorized")
+                || lower.contains("expired")
+                || lower.contains("invalid_access_token")
+                || lower.contains("token");
+    }
+
+    private void evictRemoteReady(UUID accountId) {
+        if (accountId != null) {
+            String prefix = accountId + ":";
+            remoteReadyCache.asMap().keySet().removeIf(key -> key.startsWith(prefix));
+        }
     }
 
     /**

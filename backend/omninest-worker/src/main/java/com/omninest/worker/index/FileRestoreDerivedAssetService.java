@@ -75,7 +75,13 @@ public class FileRestoreDerivedAssetService {
         } catch (BusinessException exception) {
             throw exception;
         } catch (Exception exception) {
-            throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "恢复文件缩略图读取失败");
+            // 保留底层根因类型与消息，避免排障时丢失对象存储/解码故障上下文。
+            log.warn("恢复文件缩略图读取失败: fileNodeId={}, errorType={}, message={}",
+                    event.fileNodeId(), exception.getClass().getSimpleName(), exception.getMessage());
+            throw new BusinessException(
+                    ErrorCode.DEPENDENCY_UNAVAILABLE,
+                    "恢复文件缩略图读取失败: " + exception.getClass().getSimpleName()
+            );
         }
         log.info("恢复文件缩略图已重建: fileNodeId={}", event.fileNodeId());
     }

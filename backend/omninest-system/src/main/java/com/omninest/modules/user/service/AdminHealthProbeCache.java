@@ -25,6 +25,7 @@ final class AdminHealthProbeCache {
 
     private final Duration ttl;
     private final Clock clock;
+    private final Object refreshLock = new Object();
     private volatile Entry entry;
 
     AdminHealthProbeCache() {
@@ -48,11 +49,20 @@ final class AdminHealthProbeCache {
         if (current != null && now.isBefore(current.readAt().plus(ttl))) {
             return current.snapshots();
         }
-        // 加载抛异常时保持旧缓存不动、异常继续上抛：宁可这次请求失败，
-        // 也不能把"探测炸了"记成"组件正常"。
-        Map<String, HealthSnapshot> fresh = loader.get();
-        entry = new Entry(now, fresh);
-        return fresh;
+        // 单飞合并：同一时刻过期只允许一个线程执行慢探测，其余调用复用刚刷新完的结果。
+        synchronized (refreshLock) {
+            Instant checkNow = clock.instant();
+            Entry latest = entry;
+            if (latest != null && checkNow.isBefore(latest.readAt().plus(ttl))) {
+                return latest.snapshots();
+            }
+            // 加载抛异常时保持旧缓存不动、异常继续上抛：宁可这次请求失败，
+            // 也不能把"探测炸了"记成"组件正常"。
+            Map<String, HealthSnapshot> fresh = loader.get();
+            // 以探测完成时刻作为写入时间，避免慢探测本身耗尽 TTL 导致立即再次过期。
+            entry = new Entry(clock.instant(), fresh);
+            return fresh;
+        }
     }
 
     /**

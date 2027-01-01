@@ -478,6 +478,7 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
 
   /// 设置错误消息
   void _setError(String message) {
+    if (!ref.mounted) return;
     final current = state.asData?.value;
     if (current != null) {
       state = AsyncData(current.copyWith(errorMessage: message));
@@ -486,6 +487,7 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
 
   /// 清除错误消息
   void clearError() {
+    if (!ref.mounted) return;
     final current = state.asData?.value;
     if (current != null) {
       state = AsyncData(current.copyWith(clearError: true));
@@ -814,12 +816,16 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
     try {
       for (final itemId in ids) {
         await _api.setBookshelf(itemId, onBookshelf: onBookshelf);
+        if (!ref.mounted) return;
       }
       await refresh();
+      if (!ref.mounted) return;
       ref.read(readerBookshelfRevisionProvider.notifier).bump();
     } on Exception catch (error) {
       _setError(userFacingErrorText(error));
-      await refresh();
+      if (ref.mounted) {
+        await refresh();
+      }
       rethrow;
     }
   }
@@ -838,6 +844,7 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
         force: force,
         contentKindOverride: contentKindOverride,
       );
+      if (!ref.mounted) return item;
       await refresh();
       return item;
     } on Exception catch (e) {
@@ -850,6 +857,7 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
   Future<void> cancelImport(String itemId) async {
     try {
       await _api.cancelImport(itemId);
+      if (!ref.mounted) return;
       await refresh();
     } on Exception catch (error) {
       _setError(userFacingErrorDisplayText(error));
@@ -865,7 +873,9 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
   Future<ReaderItem> reparseItem(String itemId) async {
     try {
       final item = await _api.reparseItem(itemId);
+      if (!ref.mounted) return item;
       await invalidateBookCache(ref, itemId);
+      if (!ref.mounted) return item;
       await refresh();
       return item;
     } on Exception catch (e) {

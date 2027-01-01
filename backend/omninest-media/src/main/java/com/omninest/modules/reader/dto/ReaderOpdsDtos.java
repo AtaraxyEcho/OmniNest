@@ -3,6 +3,7 @@ package com.omninest.modules.reader.dto;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
@@ -74,8 +75,8 @@ public final class ReaderOpdsDtos {
     }
 
     public record ReaderDuplicateMergeRequest(
-            UUID keepItemId,
-            List<UUID> removeItemIds,
+            @NotNull UUID keepItemId,
+            @NotNull @Size(min = 1, max = 100) List<@NotNull UUID> removeItemIds,
             Boolean migrateAnnotationsAndBookmarks,
             Boolean deleteSourceFiles
     ) {

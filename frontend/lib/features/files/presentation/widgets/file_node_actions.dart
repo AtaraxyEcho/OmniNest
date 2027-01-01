@@ -329,7 +329,7 @@ Future<void> showFileNodeMenuAt(
       favorited: favorited,
     ),
   );
-  if (action == null) {
+  if (action == null || !context.mounted) {
     return;
   }
   dispatchFileNodeMenuAction(action, file, actions);

@@ -110,6 +110,45 @@ public interface MediaPlaybackProgressRepository extends JpaRepository<MediaPlay
     );
 
     /**
+     * 批量原子写入已完成播放进度（剧集/分季一键已看），避免按集循环产生 N+1 写入与 N 次同步事件。
+     *
+     * @param ownerUserId 当前用户 ID
+     * @param mediaType 媒体类型
+     * @param ids 新记录 ID 数组（与 mediaKeys 等长）
+     * @param mediaKeys 媒体稳定键数组
+     * @param durations 媒体时长数组
+     * @param now 写入时间
+     * @return 写入行数
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            INSERT INTO omni.media_playback_progresses (
+                id, owner_user_id, position_seconds, duration_seconds, completed,
+                created_at, updated_at, client_updated_at, device_id, version, media_type, media_key
+            )
+            SELECT
+                u.id, :ownerUserId, u.duration_seconds, u.duration_seconds, true,
+                :now, :now, :now, '', 0, :mediaType, u.media_key
+            FROM unnest(CAST(:ids AS uuid[]), CAST(:mediaKeys AS text[]), CAST(:durations AS bigint[]))
+                AS u(id, media_key, duration_seconds)
+            ON CONFLICT (owner_user_id, media_type, media_key) DO UPDATE SET
+                position_seconds = EXCLUDED.position_seconds,
+                duration_seconds = EXCLUDED.duration_seconds,
+                completed = true,
+                updated_at = EXCLUDED.updated_at,
+                client_updated_at = GREATEST(media_playback_progresses.client_updated_at, EXCLUDED.client_updated_at),
+                version = media_playback_progresses.version + 1
+            """, nativeQuery = true)
+    int batchUpsertCompleted(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("mediaType") String mediaType,
+            @Param("ids") UUID[] ids,
+            @Param("mediaKeys") String[] mediaKeys,
+            @Param("durations") Long[] durations,
+            @Param("now") Instant now
+    );
+
+    /**
      * 统计用户未播完的进度条目数（继续观看口径）。
      *
      * @param ownerUserId 当前用户 ID

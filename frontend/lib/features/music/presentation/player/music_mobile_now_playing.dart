@@ -709,7 +709,9 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
               );
             },
           ),
-          if (track != null && item?.ref is LocalMusicRef)
+          if (track != null &&
+              item?.ref is LocalMusicRef &&
+              ref.read(userCapabilitiesProvider).canManageMediaLibrary)
             _NowPlayingGridTile(
               vector: OmniIcons.edit,
               label: l10n.musicLyricsSheetTitle,
@@ -740,7 +742,9 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
               unawaited(showMusicDeckQueue(sheetHostContext));
             },
           ),
-          if (track != null && item?.ref is LocalMusicRef)
+          if (track != null &&
+              item?.ref is LocalMusicRef &&
+              ref.read(userCapabilitiesProvider).canManageOwnActivity)
             _NowPlayingGridTile(
               vector: OmniIcons.heart,
               label: liked ? l10n.musicUnfavorite : l10n.musicFavorite,

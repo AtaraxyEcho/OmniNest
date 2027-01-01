@@ -118,6 +118,42 @@ public class MediaPlaybackProgressService {
     }
 
     /**
+     * 分批标记多条媒体为已完成，不逐条发布同步事件（由调用方发单条系列级同步事件）。
+     *
+     * @param ownerUserId 当前用户 ID
+     * @param mediaType 媒体类型
+     * @param mediaKeys 媒体稳定键列表
+     * @param durations 对应时长列表（与 mediaKeys 等长）
+     * @param now 写入时间
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void batchMarkCompleted(
+            UUID ownerUserId,
+            MediaPlaybackType mediaType,
+            List<String> mediaKeys,
+            List<Long> durations,
+            Instant now
+    ) {
+        if (mediaKeys == null || mediaKeys.isEmpty()) {
+            return;
+        }
+        int batchSize = 500;
+        for (int start = 0; start < mediaKeys.size(); start += batchSize) {
+            int end = Math.min(start + batchSize, mediaKeys.size());
+            int len = end - start;
+            UUID[] ids = new UUID[len];
+            String[] keys = new String[len];
+            Long[] durs = new Long[len];
+            for (int i = 0; i < len; i++) {
+                ids[i] = UUID.randomUUID();
+                keys[i] = mediaKeys.get(start + i);
+                durs[i] = Math.max(0L, durations.get(start + i));
+            }
+            repository.batchUpsertCompleted(ownerUserId, mediaType.value(), ids, keys, durs, now);
+        }
+    }
+
+    /**
      * 按服务端接收顺序写入最新进度。
      *
      * @param ownerUserId 当前用户 ID

@@ -33869,6 +33869,298 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Auto-play next episode'**
   String get videoAutoplayNext;
+
+  /// No description provided for @accountEntryBackdropDefaultSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallpaper & ambience'**
+  String get accountEntryBackdropDefaultSubtitle;
+
+  /// No description provided for @accountEntryBackdropActiveSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Active · {title}'**
+  String accountEntryBackdropActiveSubtitle(String title);
+
+  /// No description provided for @photosInspectorDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'DETAILS'**
+  String get photosInspectorDetailsTitle;
+
+  /// No description provided for @photosInspectorAddedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get photosInspectorAddedAt;
+
+  /// No description provided for @photosInspectorFormatAndSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Format & size'**
+  String get photosInspectorFormatAndSize;
+
+  /// No description provided for @photosInspectorCoordsCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Coordinates copied'**
+  String get photosInspectorCoordsCopied;
+
+  /// No description provided for @readerOpdsSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'OPDS External Readers'**
+  String get readerOpdsSectionTitle;
+
+  /// No description provided for @readerOpdsEnabledBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get readerOpdsEnabledBadge;
+
+  /// No description provided for @readerOpdsDisabledBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled by default (enable reader.opds.enabled in System Config)'**
+  String get readerOpdsDisabledBadge;
+
+  /// No description provided for @readerOpdsGenerateToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate token'**
+  String get readerOpdsGenerateToken;
+
+  /// No description provided for @readerOpdsDialogCreateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate OPDS App Token'**
+  String get readerOpdsDialogCreateTitle;
+
+  /// No description provided for @readerOpdsDialogCreateDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'This token grants read-only HTTP Basic access for KOReader, Moon+ Reader, Panels, and other OPDS clients without exposing your account password.'**
+  String get readerOpdsDialogCreateDesc;
+
+  /// No description provided for @readerOpdsClientLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Device or client name'**
+  String get readerOpdsClientLabel;
+
+  /// No description provided for @readerOpdsClientHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Kindle KOReader / iPad Panels'**
+  String get readerOpdsClientHint;
+
+  /// No description provided for @readerOpdsValidDaysLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid days (blank for no expiry)'**
+  String get readerOpdsValidDaysLabel;
+
+  /// No description provided for @readerOpdsTokenCreatedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Token Created (Shown Once)'**
+  String get readerOpdsTokenCreatedTitle;
+
+  /// No description provided for @readerOpdsTokenCreatedDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy this token now as the HTTP Basic password for your OPDS client (username is your account). It cannot be viewed again after closing.'**
+  String get readerOpdsTokenCreatedDesc;
+
+  /// No description provided for @readerOpdsCopyToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy token'**
+  String get readerOpdsCopyToken;
+
+  /// No description provided for @readerOpdsTokenSavedAck.
+  ///
+  /// In en, this message translates to:
+  /// **'I have saved it'**
+  String get readerOpdsTokenSavedAck;
+
+  /// No description provided for @readerOpdsCopiedFeedback.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied {label}'**
+  String readerOpdsCopiedFeedback(String label);
+
+  /// No description provided for @readerOpdsTokenLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'OPDS token'**
+  String get readerOpdsTokenLabel;
+
+  /// No description provided for @readerOpdsRevokedFeedback.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoked token \"{label}\"'**
+  String readerOpdsRevokedFeedback(String label);
+
+  /// No description provided for @readerOpdsEndpoint12Label.
+  ///
+  /// In en, this message translates to:
+  /// **'OPDS 1.2 (Atom XML · KOReader / Moon+)'**
+  String get readerOpdsEndpoint12Label;
+
+  /// No description provided for @readerOpdsEndpoint20Label.
+  ///
+  /// In en, this message translates to:
+  /// **'OPDS 2.0 (JSON · Thorium / Panels)'**
+  String get readerOpdsEndpoint20Label;
+
+  /// No description provided for @readerOpdsEndpoint12CopyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'OPDS 1.2 URL'**
+  String get readerOpdsEndpoint12CopyLabel;
+
+  /// No description provided for @readerOpdsEndpoint20CopyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'OPDS 2.0 URL'**
+  String get readerOpdsEndpoint20CopyLabel;
+
+  /// No description provided for @readerOpdsCopyUrlTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy URL'**
+  String get readerOpdsCopyUrlTooltip;
+
+  /// No description provided for @readerOpdsEmptyTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'No OPDS tokens yet. Click Generate token above to issue a dedicated read-only credential.'**
+  String get readerOpdsEmptyTokens;
+
+  /// No description provided for @readerOpdsTokenPrefixMeta.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefix {prefix}... · {usage}'**
+  String readerOpdsTokenPrefixMeta(String prefix, String usage);
+
+  /// No description provided for @readerOpdsLastUsedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Last used {date}'**
+  String readerOpdsLastUsedAt(String date);
+
+  /// No description provided for @readerOpdsNeverUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Never used'**
+  String get readerOpdsNeverUsed;
+
+  /// No description provided for @readerOpdsRevokeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke'**
+  String get readerOpdsRevokeAction;
+
+  /// No description provided for @readerDuplicatesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate Audit ({count})'**
+  String readerDuplicatesTitle(int count);
+
+  /// No description provided for @readerDuplicatesRescan.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan'**
+  String get readerDuplicatesRescan;
+
+  /// No description provided for @readerDuplicatesMigrateNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Migrate annotations, bookmarks, and collections'**
+  String get readerDuplicatesMigrateNotes;
+
+  /// No description provided for @readerDuplicatesDeleteSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Also delete source files of redundant copies'**
+  String get readerDuplicatesDeleteSources;
+
+  /// No description provided for @readerDuplicatesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No cross-format or matching-ISBN duplicates detected.'**
+  String get readerDuplicatesEmpty;
+
+  /// No description provided for @readerDuplicatesMatchIsbn.
+  ///
+  /// In en, this message translates to:
+  /// **'Same ISBN'**
+  String get readerDuplicatesMatchIsbn;
+
+  /// No description provided for @readerDuplicatesMatchTitleAuthor.
+  ///
+  /// In en, this message translates to:
+  /// **'Same Title & Author'**
+  String get readerDuplicatesMatchTitleAuthor;
+
+  /// No description provided for @readerDuplicatesMerging.
+  ///
+  /// In en, this message translates to:
+  /// **'Merging...'**
+  String get readerDuplicatesMerging;
+
+  /// No description provided for @readerDuplicatesKeepAndMerge.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Selected & Merge'**
+  String get readerDuplicatesKeepAndMerge;
+
+  /// No description provided for @readerDuplicatesConfirmDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge and permanently delete source files?'**
+  String get readerDuplicatesConfirmDeleteTitle;
+
+  /// No description provided for @readerDuplicatesConfirmDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the selected copy and permanently delete {count} redundant source file(s) from storage (cannot be undone). Continue?'**
+  String readerDuplicatesConfirmDeleteBody(int count);
+
+  /// No description provided for @readerDuplicatesConfirmDeleteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge & Delete'**
+  String get readerDuplicatesConfirmDeleteAction;
+
+  /// No description provided for @readerDuplicatesMergedFeedback.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged {removed} copy(ies) (migrated {annotations} annotations, {bookmarks} bookmarks, {collections} collections)'**
+  String readerDuplicatesMergedFeedback(
+    int removed,
+    int annotations,
+    int bookmarks,
+    int collections,
+  );
+
+  /// No description provided for @readerDuplicatesCandidateMeta.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} · {percent}% · {annotations} notes · {bookmarks} bookmarks'**
+  String readerDuplicatesCandidateMeta(
+    String size,
+    int percent,
+    int annotations,
+    int bookmarks,
+  );
+
+  /// No description provided for @adminConfigInvalidNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid number'**
+  String get adminConfigInvalidNumber;
 }
 
 class _AppLocalizationsDelegate

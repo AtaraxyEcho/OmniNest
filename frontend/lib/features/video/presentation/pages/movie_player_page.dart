@@ -481,9 +481,19 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
       return;
     }
     // 原地静默刷新：保留当前视图（避免返回继续观看时整页骨架闪动），
-    // 并同步失效仪表盘与详情历史缓存，确保首页/详情页进度立即更新。
+    // 并同步失效仪表盘、单集历史与所属剧集历史/起播意图缓存，确保首页/详情页进度立即更新。
     ref.invalidate(movieDashboardProvider);
     ref.invalidate(movieItemHistoryProvider(widget.videoItemId));
+    final seriesId =
+        ref
+            .read(movieDetailProvider(widget.videoItemId))
+            .asData
+            ?.value
+            .seriesId;
+    if (seriesId != null && seriesId.isNotEmpty) {
+      ref.invalidate(movieSeriesHistoryProvider(seriesId));
+      ref.invalidate(seriesPlayIntentProvider(seriesId));
+    }
     try {
       await ref
           .read(movieCenterControllerProvider.notifier)
@@ -2658,9 +2668,13 @@ extension _MoviePlayerSubtitles on _MoviePlayerPageState {
     final generation = ++_subtitleGeneration;
     _updateState(() => _activeSubtitleId = track.id.hashCode);
     if (track.data) {
-      final cues = parseSubtitleContent(track.id);
       if (isWebPlatform) {
-        _displaySubtitleCues(cues, generation);
+        // 仅在 Web 端解析导入字幕，并经异步解析路径避免大字幕文件阻塞 UI 线程。
+        unawaited(() async {
+          final cues = await parseSubtitleContentAsync(track.id);
+          if (!mounted || generation != _subtitleGeneration) return;
+          _displaySubtitleCues(cues, generation);
+        }());
       } else {
         unawaited(_player.setSubtitleTrack(track));
       }

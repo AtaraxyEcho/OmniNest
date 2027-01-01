@@ -315,6 +315,51 @@ void main() {
         reason: '子路径部署下资源地址会丢前缀并 404：\n${violations.join('\n')}',
       );
     });
+
+    test('生产 .env 模板不得预置非空的 OMNINEST_AI_SIDECAR_SECRET 默认值', () {
+      for (final suffix in ['.env.example', '.env.en.example']) {
+        final path = '../deploy/prod/$suffix';
+        final matches =
+            _lines(path)
+                .map((line) => line.trim())
+                .where((line) => line.startsWith('OMNINEST_AI_SIDECAR_SECRET='))
+                .toList();
+        expect(
+          matches,
+          hasLength(1),
+          reason: '$path 必须声明一次 OMNINEST_AI_SIDECAR_SECRET',
+        );
+        expect(
+          matches.single,
+          equals('OMNINEST_AI_SIDECAR_SECRET='),
+          reason: '$path 不得写死默认密钥，避免部署直接复用公开弱口令',
+        );
+      }
+    });
+
+    test('netease-api 镜像必须锁定 package-lock.json 并使用 npm ci 安装', () {
+      expect(
+        File('../deploy/netease-api/package.json').existsSync(),
+        isTrue,
+        reason: 'deploy/netease-api/package.json 缺失',
+      );
+      expect(
+        File('../deploy/netease-api/package-lock.json').existsSync(),
+        isTrue,
+        reason: 'deploy/netease-api/package-lock.json 缺失，无法锁死传递依赖版本',
+      );
+      final dockerfile = _lines('../deploy/netease-api/Dockerfile').join('\n');
+      expect(
+        dockerfile,
+        contains('COPY package.json package-lock.json'),
+        reason: 'Dockerfile 必须显式拷贝 lockfile',
+      );
+      expect(
+        dockerfile,
+        contains('npm ci --omit=dev'),
+        reason: 'Dockerfile 必须使用 npm ci --omit=dev 保证可复现构建',
+      );
+    });
   });
 }
 
