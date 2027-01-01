@@ -297,9 +297,10 @@ final seriesPlayIntentProvider = FutureProvider.autoDispose
       });
     });
 
-final activeMovieSeasonKeysProvider = Provider<Set<SeasonKey>>(
-  (ref) => <SeasonKey>{},
-);
+final activeMovieSeasonKeysProvider = Provider<Set<SeasonKey>>((ref) {
+  ref.watch(sessionEpochProvider);
+  return <SeasonKey>{};
+});
 
 final movieSeasonDetailProvider = FutureProvider.autoDispose
     .family<MovieSeasonDetail, SeasonKey>((ref, key) {

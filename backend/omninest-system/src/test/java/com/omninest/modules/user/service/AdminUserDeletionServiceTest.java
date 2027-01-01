@@ -137,7 +137,7 @@ class AdminUserDeletionServiceTest {
     @Test
     void deleteUserRejectsMissingUser() {
         givenActor();
-        when(authUserRepository.findWithRolesById(targetUserId)).thenReturn(Optional.empty());
+        when(authUserRepository.findWithRolesAndPermissionsById(targetUserId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.deleteUser(targetUserId))
                 .isInstanceOf(BusinessException.class)
@@ -148,7 +148,7 @@ class AdminUserDeletionServiceTest {
     @Test
     void deleteUserRejectsSuperAdmin() {
         givenActor();
-        when(authUserRepository.findWithRolesById(targetUserId))
+        when(authUserRepository.findWithRolesAndPermissionsById(targetUserId))
                 .thenReturn(Optional.of(targetUser(Roles.SUPER_ADMIN)));
 
         assertThatThrownBy(() -> service.deleteUser(targetUserId))
@@ -162,7 +162,7 @@ class AdminUserDeletionServiceTest {
     @Test
     void deleteUserRejectsAdminTargetForPlainAdminActor() {
         givenActor(Roles.ADMIN);
-        when(authUserRepository.findWithRolesById(targetUserId))
+        when(authUserRepository.findWithRolesAndPermissionsById(targetUserId))
                 .thenReturn(Optional.of(targetUser(Roles.ADMIN)));
 
         assertThatThrownBy(() -> service.deleteUser(targetUserId))
@@ -176,7 +176,7 @@ class AdminUserDeletionServiceTest {
         givenActor();
         AuthUser user = targetUser(Roles.MEMBER);
         user.setUsedBytes(1024L);
-        when(authUserRepository.findWithRolesById(targetUserId)).thenReturn(Optional.of(user));
+        when(authUserRepository.findWithRolesAndPermissionsById(targetUserId)).thenReturn(Optional.of(user));
 
         assertThatThrownBy(() -> service.deleteUser(targetUserId))
                 .isInstanceOf(BusinessException.class)
@@ -188,7 +188,7 @@ class AdminUserDeletionServiceTest {
     @Test
     void deleteUserRejectsUserOwningBusinessContent() {
         givenActor();
-        when(authUserRepository.findWithRolesById(targetUserId))
+        when(authUserRepository.findWithRolesAndPermissionsById(targetUserId))
                 .thenReturn(Optional.of(targetUser(Roles.MEMBER)));
         when(adminUserContentGuardRepository.countOwnedContent(targetUserId))
                 .thenReturn(Map.of("文件", 3L, "照片", 1L));
@@ -206,7 +206,7 @@ class AdminUserDeletionServiceTest {
     void deleteUserPhysicallyRemovesEmptyAccountAndKeepsAudit() {
         givenActor();
         AuthUser user = targetUser(Roles.MEMBER);
-        when(authUserRepository.findWithRolesById(targetUserId)).thenReturn(Optional.of(user));
+        when(authUserRepository.findWithRolesAndPermissionsById(targetUserId)).thenReturn(Optional.of(user));
         when(adminUserContentGuardRepository.countOwnedContent(targetUserId)).thenReturn(Map.of());
 
         service.deleteUser(targetUserId);
@@ -233,7 +233,7 @@ class AdminUserDeletionServiceTest {
         AuthUser user = targetUser(Roles.MEMBER);
         UUID avatarFileId = UUID.randomUUID();
         user.setAvatarFileId(avatarFileId);
-        when(authUserRepository.findWithRolesById(targetUserId)).thenReturn(Optional.of(user));
+        when(authUserRepository.findWithRolesAndPermissionsById(targetUserId)).thenReturn(Optional.of(user));
         when(adminUserContentGuardRepository.countOwnedContent(targetUserId)).thenReturn(Map.of());
         TransactionSynchronizationManager.initSynchronization();
         try {

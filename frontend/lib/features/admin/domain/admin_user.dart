@@ -62,7 +62,7 @@ class AdminUser {
   String get title =>
       displayName == null || displayName!.isEmpty ? username : displayName!;
 
-  bool get isQuotaUnlimited => quotaBytes < 0;
+  bool get isQuotaUnlimited => quotaBytes <= 0;
 
   double get quotaUsage {
     if (isQuotaUnlimited) {

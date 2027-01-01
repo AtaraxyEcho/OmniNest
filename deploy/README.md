@@ -269,10 +269,10 @@ VM 实测（仅 OmniNest、关闭 ClamAV）：三角色 available 约 1.2Gi；�
 
 2. **转运到目标机**。`scripts/ship-images.sh` 打包四个自建镜像（`backend`、`nginx`、`netease-music-api`、`rclone`）经
    `docker save | gzip | ssh docker load` 注入；目标机已有相同镜像时幂等（层复用，
-   秒级完成）。镜像加速源对 MinIO 的部分 RELEASE 标签返回 403 时加 `--minio` 一并转运：
+   秒级完成）。镜像加速源对 SeaweedFS 标签拉取受限时可加 `--seaweedfs` 一并转运：
 
    ```bash
-   sh scripts/ship-images.sh root@<目标机> --key ~/.ssh/id_rsa --minio
+   sh scripts/ship-images.sh root@<目标机> --key ~/.ssh/id_rsa --seaweedfs
    # 先核对清单不传输
    sh scripts/ship-images.sh root@<目标机> --dry-run
    ```

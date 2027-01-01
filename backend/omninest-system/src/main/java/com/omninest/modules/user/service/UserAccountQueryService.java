@@ -1,5 +1,6 @@
 package com.omninest.modules.user.service;
 
+import com.omninest.common.security.Permissions;
 import com.omninest.common.security.Roles;
 import com.omninest.common.user.UserAccountDetails;
 import com.omninest.common.user.UserAccountQuery;
@@ -12,6 +13,7 @@ import com.omninest.modules.user.repository.AuthUserRepository;
 import com.omninest.modules.user.util.AuthUserMapper;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +32,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class UserAccountQueryService implements UserAccountQuery {
+
+    /** 与 AdminActorGuard 保持同口径的管理写权限集合，确保自定义高权角色在批量配额修改中同样受保护。 */
+    private static final List<String> ADMIN_MANAGE_PERMISSIONS = List.of(
+            Permissions.SYSTEM_USER_MANAGE,
+            Permissions.SYSTEM_CONFIG_MANAGE,
+            Permissions.TASK_ADMIN,
+            Permissions.PHOTO_ADMIN,
+            Permissions.MEDIA_LIBRARY_MANAGE
+    );
 
     private final AuthUserRepository authUserRepository;
 
@@ -167,8 +178,14 @@ public class UserAccountQueryService implements UserAccountQuery {
         if (userIds == null || userIds.isEmpty()) {
             return Set.of();
         }
-        return Set.copyOf(authUserRepository.findIdsHavingAnyRole(
+        Set<UUID> adminIds = new LinkedHashSet<>(authUserRepository.findIdsHavingAnyRole(
                 userIds, List.of(Roles.ADMIN, Roles.SUPER_ADMIN)));
+        List<UUID> customAdminIds = authUserRepository.findIdsHavingAnyPermission(
+                userIds, ADMIN_MANAGE_PERMISSIONS);
+        if (customAdminIds != null) {
+            adminIds.addAll(customAdminIds);
+        }
+        return Set.copyOf(adminIds);
     }
 
     /**

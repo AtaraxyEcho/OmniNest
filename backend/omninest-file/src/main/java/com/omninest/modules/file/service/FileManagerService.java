@@ -249,9 +249,8 @@ public class FileManagerService {
         if (resolvedSpace == SpaceType.SHARED) {
             sharedSpaceService.requireSharedWrite(userId);
         }
-        // 复制他人上传的共享内容会生成本人名下的副本；没有下载权限时不能借复制取得正文。
-        if (source.getSpaceType() == SpaceType.SHARED
-                && !userId.equals(source.getOwnerUserId()) && !sharedSpaceService.canDownload(userId)) {
+        // 复制共享空间内容会生成本人名下的个人副本；共享空间停用或无下载权限时，原上传者亦不能借复制提取正文。
+        if (source.getSpaceType() == SpaceType.SHARED && !sharedSpaceService.canDownload(userId)) {
             throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无权限下载该共享文件");
         }
 
@@ -624,10 +623,7 @@ public class FileManagerService {
             if (node == null) {
                 throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在: " + nodeId);
             }
-            if (!Objects.equals(node.getOwnerUserId(), userId)) {
-                if (node.getSpaceType() != SpaceType.SHARED) {
-                    throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在: " + nodeId);
-                }
+            if (node.getSpaceType() == SpaceType.SHARED) {
                 if (!sharedChecked) {
                     sharedDownloadAllowed = sharedSpaceService.canDownload(userId);
                     sharedChecked = true;
@@ -635,6 +631,8 @@ public class FileManagerService {
                 if (!sharedDownloadAllowed) {
                     throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在: " + nodeId);
                 }
+            } else if (!Objects.equals(node.getOwnerUserId(), userId)) {
+                throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在: " + nodeId);
             }
             // 回收站节点与文件夹不产出条目，但请求本身合法，沿用既有跳过口径
             if (node.isDeleted() || !NodeType.FILE.getValue().equals(node.getNodeType())) {

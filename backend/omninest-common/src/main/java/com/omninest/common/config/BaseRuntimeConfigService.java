@@ -32,7 +32,10 @@ public abstract class BaseRuntimeConfigService {
             return cached;
         }
         Optional<String> storedValue = configValueProvider.findByKey(key);
-        storedValue.ifPresent(value -> runtimeConfigCache.put(key, value));
+        // 回源数据库后可能动态发现非目录敏感项（entry.isSensitive()），再次复核避免把已解密明文写入共享缓存。
+        if (storedValue.isPresent() && !configValueProvider.isSensitive(key)) {
+            runtimeConfigCache.put(key, storedValue.get());
+        }
         return storedValue;
     }
 

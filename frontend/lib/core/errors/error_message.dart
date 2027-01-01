@@ -189,37 +189,23 @@ UserFacingError _describeDioException(
 
 UserFacingError? _backendError(Object? data, AppLocalizations? l10n) {
   final title = l10n?.errorOperationFailed ?? AppErrorCodes.operationFailed;
-  if (data is Map<String, dynamic>) {
-    final message = data['message']?.toString();
-    final errorName = data['errorName']?.toString();
-    if (message == null || message.isEmpty) {
-      return null;
-    }
-    final resolved =
-        (l10n != null && errorName != null && errorName.isNotEmpty)
-            ? l10n.messageForErrorCode(errorName, fallback: message)
-            : message;
-    return UserFacingError(
-      title: title,
-      message: resolved,
-      code: errorName ?? data['code']?.toString(),
-    );
-  }
   if (data is Map) {
     final message = data['message']?.toString();
     final errorName = data['errorName']?.toString();
+    final rawCode =
+        (errorName != null && errorName.isNotEmpty)
+            ? errorName
+            : data['code']?.toString();
     if (message == null || message.isEmpty) {
       return null;
     }
+    // 无论后端是否下发 errorName，只要有 l10n 都经 messageForErrorCode 兜底，
+    // 确保英文界面不会把缺少 errorName 的中文后端文案直接透出给用户。
     final resolved =
-        (l10n != null && errorName != null && errorName.isNotEmpty)
-            ? l10n.messageForErrorCode(errorName, fallback: message)
+        l10n != null
+            ? l10n.messageForErrorCode(rawCode ?? '', fallback: message)
             : message;
-    return UserFacingError(
-      title: title,
-      message: resolved,
-      code: errorName ?? data['code']?.toString(),
-    );
+    return UserFacingError(title: title, message: resolved, code: rawCode);
   }
   return null;
 }

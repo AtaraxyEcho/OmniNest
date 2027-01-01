@@ -280,8 +280,26 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   void didUpdateWidget(covariant MoviePlayerPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.videoItemId != widget.videoItemId) {
+      // 切集必须递增打开与定位代际并取消旧集全部定时器与流订阅，防止旧集异步回调污染新集状态。
+      _openGeneration++;
+      _seekGeneration++;
       _onLongPressSpeedEnd();
       _progressSyncService.stop(videoItemId: oldWidget.videoItemId);
+      _tracksSub?.cancel();
+      _tracksSub = null;
+      _bufferingSub?.cancel();
+      _bufferingSub = null;
+      _playingSub?.cancel();
+      _playingSub = null;
+      _errorSub?.cancel();
+      _errorSub = null;
+      _completedSub?.cancel();
+      _completedSub = null;
+      _bufferPollTimer?.cancel();
+      _bufferPollTimer = null;
+      _positionPollTimer?.cancel();
+      _positionPollTimer = null;
+      _importedSubtitle = null;
       unawaited(
         PipService.instance().setVideoPlaybackActive(
           active: false,

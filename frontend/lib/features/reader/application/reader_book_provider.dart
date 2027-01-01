@@ -642,13 +642,14 @@ Future<ReaderChapterContent?> _loadChapterContentFromStorage(
       useArchive ? ref.read(epubParserServiceProvider(itemId)) : null;
   final lease = epubService == null ? null : await epubService.acquireLease();
   try {
+    if (!ref.context.mounted) return null;
     final chapter = await loadChapterContent(
       ref,
       itemId,
       matched,
       chapterIndex: chapterIndex,
     );
-    if (chapter == null) return null;
+    if (chapter == null || !ref.context.mounted) return null;
     final xhtml = chapter.xhtml;
 
     final String storageHtml;
@@ -664,7 +665,9 @@ Future<ReaderChapterContent?> _loadChapterContentFromStorage(
       // 优先使用 EpubParserService 已解压的 Archive（避免重复解压）；
       // Web 没有共享归档时退回整包字节解析。
       final sharedArchive = epubService!.cachedArchive;
+      if (!ref.context.mounted) return null;
       final source = await ref.read(cachedBookHandleProvider(itemId).future);
+      if (!ref.context.mounted) return null;
       final preprocessed = await ReaderContentPreprocessor.preprocessForStorage(
         itemId: itemId,
         xhtml: xhtml,
@@ -1064,7 +1067,9 @@ Future<EpubChapterPayload?> loadChapterContent(
   final contentPath = chapter.contentPath;
   if (contentPath == null) return null;
 
+  if (!ref.context.mounted) return null;
   final source = await ref.read(cachedBookHandleProvider(itemId).future);
+  if (!ref.context.mounted) return null;
   final epubService = ref.read(epubParserServiceProvider(itemId));
 
   // 编码不支持是可诊断的读者动作（重导或转 UTF-8），必须翻成带原因的章节失败；

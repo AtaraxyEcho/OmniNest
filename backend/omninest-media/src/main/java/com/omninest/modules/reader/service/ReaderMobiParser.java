@@ -38,13 +38,9 @@ public final class ReaderMobiParser {
     private static final int MAX_CHAPTER_CHARS = 30_000;
 
     private static final Pattern PAGE_BREAK_SPLIT = Pattern.compile(
-            "(?i)<mbp:pagebreak\\b[^>]*/?>|<div[^>]*page-break-before\\s*:\\s*always[^>]*>");
-    private static final Pattern HEADING_PATTERN = Pattern.compile(
-            "(?is)<h[1-3][^>]*>(.*?)</h[1-3]>");
+            "(?i)<mbp:pagebreak\\b[^>]*+/?>|<div\\b[^>]*+page-break-before\\s*+:\\s*+always[^>]*+>");
     private static final Pattern BLOCK_BREAK = Pattern.compile(
-            "(?i)</?(?:p|div|br|h[1-6]|li|blockquote|tr|hr)[^>]*>");
-    private static final Pattern STRIP_SCRIPTS_STYLES = Pattern.compile(
-            "(?is)<(script|style)[^>]*>.*?</\\1>");
+            "(?i)</?(?:p|div|br|h[1-6]|li|blockquote|tr|hr)[^>]*+>");
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]+>");
 
     private ReaderMobiParser() {
@@ -263,7 +259,7 @@ public final class ReaderMobiParser {
     }
 
     private static List<MobiChapter> buildChapters(String rawHtmlOrText, String bookTitle) {
-        String cleaned = STRIP_SCRIPTS_STYLES.matcher(rawHtmlOrText).replaceAll("");
+        String cleaned = stripTagBlocks(stripTagBlocks(rawHtmlOrText, "script"), "style");
         String[] segments = PAGE_BREAK_SPLIT.split(cleaned);
         List<MobiChapter> chapters = new ArrayList<>();
 
@@ -330,15 +326,87 @@ public final class ReaderMobiParser {
         }
     }
 
+    /**
+     * 线性扫描剔除 script/style 区块，避免恶意未闭合标签触发 `.*?` 回溯导致 O(N^2) ReDoS。
+     */
+    private static String stripTagBlocks(String html, String tagName) {
+        if (html == null || html.isEmpty()) {
+            return "";
+        }
+        String lower = html.toLowerCase(Locale.ROOT);
+        String openPrefix = "<" + tagName;
+        String closeTag = "</" + tagName;
+        int first = lower.indexOf(openPrefix);
+        if (first < 0) {
+            return html;
+        }
+        StringBuilder out = new StringBuilder(html.length());
+        int cursor = 0;
+        while (cursor < html.length()) {
+            int start = lower.indexOf(openPrefix, cursor);
+            if (start < 0) {
+                out.append(html, cursor, html.length());
+                break;
+            }
+            int afterName = start + openPrefix.length();
+            if (afterName < html.length() && Character.isLetterOrDigit(html.charAt(afterName))) {
+                out.append(html, cursor, afterName);
+                cursor = afterName;
+                continue;
+            }
+            int openEnd = html.indexOf('>', afterName);
+            if (openEnd < 0) {
+                out.append(html, cursor, html.length());
+                break;
+            }
+            out.append(html, cursor, start);
+            int closeStart = lower.indexOf(closeTag, openEnd + 1);
+            if (closeStart < 0) {
+                break;
+            }
+            int closeEnd = html.indexOf('>', closeStart + closeTag.length());
+            if (closeEnd < 0) {
+                break;
+            }
+            cursor = closeEnd + 1;
+        }
+        return out.toString();
+    }
+
+    /**
+     * 线性扫描提取首个 h1..h3 标题文本，避免未闭合标题标签引发正则二次回溯。
+     */
     private static String extractFirstHeading(String html) {
-        Matcher m = HEADING_PATTERN.matcher(html);
-        if (m.find()) {
-            String text = decodeHtmlEntities(HTML_TAG.matcher(m.group(1)).replaceAll(" "))
+        String lower = html.toLowerCase(Locale.ROOT);
+        int cursor = 0;
+        while (cursor < html.length()) {
+            int open = lower.indexOf("<h", cursor);
+            if (open < 0 || open + 3 >= html.length()) {
+                return null;
+            }
+            char level = lower.charAt(open + 2);
+            char next = lower.charAt(open + 3);
+            if (level < '1' || level > '3' || (next != '>' && !Character.isWhitespace(next))) {
+                cursor = open + 2;
+                continue;
+            }
+            int openEnd = html.indexOf('>', open + 3);
+            if (openEnd < 0) {
+                return null;
+            }
+            String closeTag = "</h" + level + ">";
+            int close = lower.indexOf(closeTag, openEnd + 1);
+            if (close < 0) {
+                return null;
+            }
+            String inner = html.substring(openEnd + 1, Math.min(close, openEnd + 1 + 1024));
+            String text = decodeHtmlEntities(HTML_TAG.matcher(inner).replaceAll(" "))
                     .replaceAll("\\s+", " ")
                     .trim();
             if (!text.isEmpty() && text.length() <= 120) {
                 return text;
             }
+            cursor = close + closeTag.length();
         }
         return null;
     }

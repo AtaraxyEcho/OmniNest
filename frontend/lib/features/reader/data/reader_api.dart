@@ -1276,12 +1276,16 @@ class ReaderApi with _ReaderEnvelopeParsing {
           responseType: ResponseType.bytes,
           receiveTimeout: const Duration(seconds: 30),
           sendTimeout: const Duration(seconds: 10),
+          // 覆盖 ApiClient 全局 <500 放行策略，防止 4xx JSON 错误体被当作合法音频缓存播放。
+          validateStatus:
+              (status) => status != null && status >= 200 && status < 300,
         ),
       );
       final bytes = _asUint8List(response.data);
       final contentType =
           response.headers.value('content-type')?.split(';').first.trim() ??
           'audio/mpeg';
+      _ensureAudioResponse(contentType, bytes);
       return ReaderTtsAudioClip(bytes: bytes, contentType: contentType);
     } on DioException catch (error) {
       _rethrowDecodedBytesError(error);
@@ -1320,16 +1324,55 @@ class ReaderApi with _ReaderEnvelopeParsing {
           responseType: ResponseType.bytes,
           receiveTimeout: const Duration(seconds: 30),
           sendTimeout: const Duration(seconds: 10),
+          // 覆盖 ApiClient 全局 <500 放行策略，防止 4xx JSON 错误体被当作合法音频缓存播放。
+          validateStatus:
+              (status) => status != null && status >= 200 && status < 300,
         ),
       );
       final bytes = _asUint8List(response.data);
       final contentType =
           response.headers.value('content-type')?.split(';').first.trim() ??
           'audio/mpeg';
+      _ensureAudioResponse(contentType, bytes);
       return ReaderTtsAudioClip(bytes: bytes, contentType: contentType);
     } on DioException catch (error) {
       _rethrowDecodedBytesError(error);
     }
+  }
+
+  void _ensureAudioResponse(String contentType, Uint8List bytes) {
+    final normalized = contentType.toLowerCase();
+    if (normalized.startsWith('audio/') ||
+        normalized == 'application/octet-stream') {
+      return;
+    }
+    if (bytes.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(utf8.decode(bytes, allowMalformed: true));
+        if (decoded is Map) {
+          final map = Map<String, dynamic>.from(decoded);
+          final message = map['message']?.toString().trim();
+          final errorCode = map['errorCode']?.toString().trim();
+          if (message != null && message.isNotEmpty) {
+            throw AppException(
+              code:
+                  (errorCode != null && errorCode.isNotEmpty)
+                      ? errorCode
+                      : 'TTS_REQUEST_FAILED',
+              message: message,
+            );
+          }
+        }
+      } on AppException {
+        rethrow;
+      } on Object {
+        // 非 JSON 响应体继续抛出通用 TTS 格式异常。
+      }
+    }
+    throw AppException(
+      code: 'TTS_INVALID_CONTENT_TYPE',
+      message: 'TTS response is not audio ($contentType)',
+    );
   }
 
   /// `ResponseType.bytes` 下 4xx/5xx 的后端 JSON 错误体以字节数组形式留在 `error.response.data`，
@@ -1436,6 +1479,15 @@ class ReaderApi with _ReaderEnvelopeParsing {
         openAiModel: val('reader.tts.openai.model', 'tts-1'),
         openAiVoice: val('reader.tts.openai.voice', 'zh-CN-XiaoxiaoNeural'),
       );
+    } on AppException catch (error) {
+      final code = error.code.toUpperCase();
+      if (code.contains('FORBIDDEN') ||
+          code.contains('UNAUTHORIZED') ||
+          code == '401' ||
+          code == '403') {
+        return const ReaderTtsAdminConfig(canManage: false);
+      }
+      rethrow;
     } on DioException catch (error) {
       final status = error.response?.statusCode;
       if (status == 401 || status == 403) {

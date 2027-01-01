@@ -312,23 +312,32 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp>
     final authenticated =
         ref.watch(authSessionProvider).asData?.value.isAuthenticated ?? false;
     if (!mobileForm) {
-      final standaloneRoute =
-          desktopShellModeForPath(desktopActiveRoutePath(router)) ==
-          DesktopShellMode.standalone;
-      if (standaloneRoute) {
-        content = TooltipVisibility(
-          visible: false,
-          child: DesktopThemeScope(child: content),
-        );
-      } else if (authenticated) {
-        content = DesktopShellHost(
-          router: router,
-          workspaceManagedByRouter: true,
-          child: content,
-        );
-      } else {
-        content = DesktopThemeScope(child: content);
-      }
+      // 监听 routerDelegate 路由变更：已登录用户在独立路由（如分享页/服务器切换）与工作区之间切换时，
+      // 必须即时切换 DesktopThemeScope 与 DesktopShellHost，避免进入 /portal 后丢失桌面外壳。
+      final routerContent = content;
+      content = ListenableBuilder(
+        listenable: router.routerDelegate,
+        builder: (context, child) {
+          final standaloneRoute =
+              desktopShellModeForPath(desktopActiveRoutePath(router)) ==
+              DesktopShellMode.standalone;
+          if (standaloneRoute) {
+            return TooltipVisibility(
+              visible: false,
+              child: DesktopThemeScope(child: child!),
+            );
+          }
+          if (authenticated) {
+            return DesktopShellHost(
+              router: router,
+              workspaceManagedByRouter: true,
+              child: child!,
+            );
+          }
+          return DesktopThemeScope(child: child!);
+        },
+        child: routerContent,
+      );
     } else {
       final standaloneRoute =
           desktopShellModeForPath(desktopActiveRoutePath(router)) ==

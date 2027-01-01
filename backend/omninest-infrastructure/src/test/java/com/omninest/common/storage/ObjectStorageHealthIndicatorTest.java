@@ -23,14 +23,24 @@ class ObjectStorageHealthIndicatorTest {
     @Test
     void reportsUpWhenStorageAnswersProbe() {
         when(buckets.userFiles()).thenReturn("user-files");
+        when(objectStorageClient.bucketExists("user-files")).thenReturn(true);
         when(objectStorageClient.objectExists(any(ObjectStorageKey.class))).thenReturn(false);
 
         assertThat(indicator.health().getStatus()).isEqualTo(Status.UP);
     }
 
     @Test
+    void reportsDownWhenBucketMissing() {
+        when(buckets.userFiles()).thenReturn("user-files");
+        when(objectStorageClient.bucketExists("user-files")).thenReturn(false);
+
+        assertThat(indicator.health().getStatus()).isEqualTo(Status.DOWN);
+    }
+
+    @Test
     void reportsDownWhenStorageThrows() {
         when(buckets.userFiles()).thenReturn("user-files");
+        when(objectStorageClient.bucketExists("user-files")).thenReturn(true);
         when(objectStorageClient.objectExists(any(ObjectStorageKey.class)))
                 .thenThrow(new IllegalStateException("object storage unreachable"));
 

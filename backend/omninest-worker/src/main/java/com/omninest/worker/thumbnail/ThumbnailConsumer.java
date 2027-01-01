@@ -93,7 +93,8 @@ public class ThumbnailConsumer {
             UUID thumbnailId = null;
             PhotoVideoPosterService.VideoPoster videoPoster = null;
             if (video) {
-                videoPoster = photoVideoPosterService.generateAndStore(event.ownerUserId(), event.fileNodeId());
+                videoPoster = photoVideoPosterService.generateAndStore(
+                        event.ownerUserId(), event.fileNodeId(), event.fileName(), event.mimeType());
                 thumbnailId = videoPoster == null ? null : videoPoster.coverFileId();
             } else {
                 // provider 无关取源：MinIO 托管与本地媒体挂载的照片统一走受控暂存。
@@ -131,6 +132,10 @@ public class ThumbnailConsumer {
                 log.error("缩略图失败状态写入失败，转入死信队列: taskId={}, errorType={}",
                         tracked.taskId(), stateException.getClass().getSimpleName(), stateException);
                 channel.basicNack(deliveryTag, false, false);
+            }
+        } finally {
+            if (tracked != null) {
+                taskTracker.releaseHeartbeat(tracked.taskId());
             }
         }
     }

@@ -69,7 +69,16 @@ public class SyncEventQueryService {
         validate(userId, after, limit);
         long floor = retentionFloor();
         long latest = latestCursor(floor);
-        if (after < floor || after > latest) {
+        if (after < floor) {
+            return new SyncEventPageDto(List.of(), latest, latest, false, true);
+        }
+        if (after > latest) {
+            // 并发长事务或 Outbox 状态更新可能暂时拉低 MVCC xmin 水位线；若 after 仍在已提交最大序号内，
+            // 返回空页且不置 resetRequired=true，避免客户端因 MVCC 抖动触发无谓全量重同步风暴。
+            long committedLatest = Math.max(syncEventRepository.findLatestSequenceNo(), latest);
+            if (after <= committedLatest) {
+                return new SyncEventPageDto(List.of(), after, committedLatest, false, false);
+            }
             return new SyncEventPageDto(List.of(), latest, latest, false, true);
         }
 

@@ -171,6 +171,45 @@ class TaskOutboxDispatcherTest {
         );
     }
 
+    @Test
+    void earlyBreakReleasesRemainingClaimedDispatches() {
+        ClaimedTaskDispatch first = dispatch(UUID.randomUUID(), 0, null);
+        ClaimedTaskDispatch second = dispatch(UUID.randomUUID(), 0, null);
+        ClaimedTaskDispatch third = dispatch(UUID.randomUUID(), 0, null);
+        ClaimedTaskDispatch fourth = dispatch(UUID.randomUUID(), 0, null);
+        when(dispatchService.claimBatch(ArgumentMatchers.any(Instant.class)))
+                .thenReturn(List.of(first, second, third, fourth));
+        doThrow(publishFailure("BROKER_UNAVAILABLE", true)).when(publisher).publish(ArgumentMatchers.any());
+
+        dispatcher.dispatch();
+
+        verify(dispatchService).releaseClaimsBatch(
+                ArgumentMatchers.eq(List.of(fourth.id())),
+                ArgumentMatchers.any(Instant.class)
+        );
+    }
+
+    @Test
+    void successfulDeadLetterHandoffDoesNotCountAsConsecutiveBrokerFailure() {
+        ClaimedTaskDispatch d1 = dispatch(UUID.randomUUID(), 3, null);
+        ClaimedTaskDispatch d2 = dispatch(UUID.randomUUID(), 3, null);
+        ClaimedTaskDispatch d3 = dispatch(UUID.randomUUID(), 3, null);
+        ClaimedTaskDispatch d4 = dispatch(UUID.randomUUID(), 0, null);
+        when(dispatchService.claimBatch(ArgumentMatchers.any(Instant.class)))
+                .thenReturn(List.of(d1, d2, d3, d4));
+        doThrow(publishFailure("UNROUTABLE", false)).when(publisher).publish(d1);
+        doThrow(publishFailure("UNROUTABLE", false)).when(publisher).publish(d2);
+        doThrow(publishFailure("UNROUTABLE", false)).when(publisher).publish(d3);
+        when(dispatchService.requiresDeadLetter(d1, false)).thenReturn(true);
+        when(dispatchService.requiresDeadLetter(d2, false)).thenReturn(true);
+        when(dispatchService.requiresDeadLetter(d3, false)).thenReturn(true);
+
+        dispatcher.dispatch();
+
+        verify(publisher).publish(d4);
+        verify(dispatchService, never()).releaseClaimsBatch(ArgumentMatchers.any(), ArgumentMatchers.any());
+    }
+
     private TaskDispatchPublishException publishFailure(String errorCode, boolean retryable) {
         return new TaskDispatchPublishException(errorCode, retryable, errorCode, errorCode, null);
     }

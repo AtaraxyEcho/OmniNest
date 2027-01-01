@@ -111,15 +111,16 @@ public class FileQueryService {
         if (SourceType.isNonManagedReference(node.getSourceType())) {
             throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在");
         }
-        if (!node.getOwnerUserId().equals(ownerUserId)) {
-            // 共享空间成员按浏览权限；个人空间文件只允许定向分享接收者预览。
-            boolean accessible = node.getSpaceType() == SpaceType.SHARED
-                    ? sharedSpaceService.canBrowse(ownerUserId)
-                    : shareRecipientAccessService.canAccessRecipientNode(ownerUserId, node);
-            if (!accessible) {
-                // 不可用时统一 NOT_FOUND，避免 403/404 差异成为存在性探测通道。
+        if (node.getSpaceType() == SpaceType.SHARED) {
+            // 共享空间节点对包括原上传者在内的所有成员统一校验空间启用与 CAN_BROWSE。
+            if (!sharedSpaceService.canBrowse(ownerUserId)
+                    && !shareRecipientAccessService.canAccessRecipientNode(ownerUserId, node)) {
                 throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在");
             }
+        } else if (!node.getOwnerUserId().equals(ownerUserId)
+                && !shareRecipientAccessService.canAccessRecipientNode(ownerUserId, node)) {
+            // 不可用时统一 NOT_FOUND，避免 403/404 差异成为存在性探测通道。
+            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在");
         }
         return assembler.toDto(node);
     }

@@ -493,12 +493,21 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
     var current =
         state.asData?.value ??
         await _loadCurrentState(ref.read(appBackdropRepositoryProvider));
+    if (!ref.mounted) {
+      return;
+    }
     var selected = current.backdrops.where((backdrop) => backdrop.id == id);
     if (selected.isEmpty || !selected.single.isSelectable) {
       await ensureFreshServerUrls(force: true);
+      if (!ref.mounted) {
+        return;
+      }
       current =
           state.asData?.value ??
           await _loadCurrentState(ref.read(appBackdropRepositoryProvider));
+      if (!ref.mounted) {
+        return;
+      }
       selected = current.backdrops.where((b) => b.id == id);
       if (selected.isEmpty || !selected.single.isSelectable) {
         return;
@@ -520,10 +529,16 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
       );
     }
     await _applySettings(updated);
+    if (!ref.mounted) {
+      return;
+    }
     final after =
         state.asData?.value ??
         await _loadCurrentState(ref.read(appBackdropRepositoryProvider));
-    if (after.settings.selectedBackdropId != id || !after.hasActiveBackdrop) {
+    if (!ref.mounted) {
+      return;
+    }
+    if (after.selectedBackdropId != id || !after.hasActiveBackdrop) {
       await _applySettings(updated);
     }
   }
@@ -702,11 +717,17 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
   /// 部分失败时仍清理已成功条目,并在状态中记录 removed/failed。
   Future<void> clearBackdrops() async {
     final session = await ref.read(authSessionProvider.future);
+    if (!ref.mounted) {
+      return;
+    }
     var removed = 0;
     var failed = 0;
     if (session.isAuthenticated) {
       try {
         final result = await ref.read(appBackdropApiProvider).deleteAll();
+        if (!ref.mounted) {
+          return;
+        }
         removed = result.deleted;
         failed = result.failed;
         if (failed == 0) {
@@ -718,9 +739,15 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
         if (kDebugMode) {
           devLog('背景库服务端清空失败,保留本地现状: $error');
         }
+        if (!ref.mounted) {
+          return;
+        }
         final current = await _loadCurrentState(
           ref.read(appBackdropRepositoryProvider),
         );
+        if (!ref.mounted) {
+          return;
+        }
         state = AsyncData(
           current.copyWith(message: AppBackdropMessage.deleteFailed),
         );

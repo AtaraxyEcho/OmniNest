@@ -207,9 +207,15 @@ class FileRepositoryImpl
   }
 
   @override
+  @override
   Future<Uint8List> batchDownloadBytes(List<String> fileIds) async {
     final response = await fileApi.batchDownload(fileIds);
     return Uint8List.fromList(response.data ?? const <int>[]);
+  }
+
+  @override
+  Future<void> batchDownloadToFile(List<String> fileIds, String savePath) {
+    return fileApi.batchDownloadToFile(fileIds, savePath);
   }
 
   @override

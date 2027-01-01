@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/core/search/scoped_search_registry.dart';
 import 'package:omninest/core/search/scoped_search_source.dart';
 import 'package:omninest/features/search/application/search_controller.dart';
@@ -106,18 +107,19 @@ class ScopedSearchController extends AsyncNotifier<ScopedSearchBatch> {
 
   @override
   Future<ScopedSearchBatch> build() async {
+    ref.watch(sessionEpochProvider);
     final query = ref.watch(searchQueryProvider).trim();
     final scope = ref.watch(scopedSearchSelectionProvider)?.scope;
+    _last = const ScopedSearchBatch(
+      groups: <ScopedSearchGroup>[],
+      page: 0,
+      query: '',
+    );
     ref.onDispose(() {
       _generation++;
       _cancelToken?.cancel();
     });
     if (query.isEmpty) {
-      _last = const ScopedSearchBatch(
-        groups: <ScopedSearchGroup>[],
-        page: 0,
-        query: '',
-      );
       return _last;
     }
     return (await _run(query, scope, page: 0, replace: true)) ?? _last;

@@ -31,7 +31,8 @@ class VideoSyncHandler implements RealtimeScopeHandler {
       refreshes.add(ref.refresh(movieDashboardProvider.future));
     }
     if (auxiliary.isNotEmpty) {
-      for (final key in ref.read(activeMovieSeasonKeysProvider)) {
+      // ref.refresh 会同步触发 onDispose 从原 Set 移除元素，遍历前必须快照避免 ConcurrentModificationError。
+      for (final key in ref.read(activeMovieSeasonKeysProvider).toList()) {
         final season = movieSeasonDetailProvider(key);
         if (ref.exists(season)) {
           refreshes.add(ref.refresh(season.future));
@@ -46,7 +47,7 @@ class VideoSyncHandler implements RealtimeScopeHandler {
     if (auxiliary.any(
       (invalidation) => invalidation.resourceType == 'VIDEO_ITEM',
     )) {
-      for (final itemId in ref.read(activeMovieFileIdsProvider)) {
+      for (final itemId in ref.read(activeMovieFileIdsProvider).toList()) {
         final files = movieItemFilesProvider(itemId);
         if (ref.exists(files)) {
           refreshes.add(ref.refresh(files.future));

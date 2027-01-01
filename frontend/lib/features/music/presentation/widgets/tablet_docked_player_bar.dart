@@ -16,6 +16,7 @@ import 'package:omninest/core/theme/track_hue_color.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/features/music/application/music_audio_playback.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
@@ -47,6 +48,7 @@ class TabletDockedPlayerBar extends ConsumerStatefulWidget {
 }
 
 class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
+  MusicAudioPlayback? _boundPlayer;
   StreamSubscription<Duration>? _posSub;
   StreamSubscription<Duration>? _durSub;
 
@@ -63,15 +65,11 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
   late final Listenable _progressListenable;
   bool? _lastVisible;
 
-  @override
-  void initState() {
-    super.initState();
-    _progressListenable = Listenable.merge([
-      _positionNotifier,
-      _durationNotifier,
-      _dragFractionNotifier,
-    ]);
-    final player = ref.read(musicPlaybackSessionProvider).player;
+  void _bindPlayer(MusicAudioPlayback player) {
+    if (identical(_boundPlayer, player)) return;
+    _posSub?.cancel();
+    _durSub?.cancel();
+    _boundPlayer = player;
     _positionNotifier.value = player.state.position;
     _durationNotifier.value = player.state.duration;
     _posSub = player.stream.position.listen((value) {
@@ -86,6 +84,17 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
         _durationNotifier.value = value;
       }
     });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _progressListenable = Listenable.merge([
+      _positionNotifier,
+      _durationNotifier,
+      _dragFractionNotifier,
+    ]);
+    _bindPlayer(ref.read(musicPlaybackSessionProvider).player);
   }
 
   @override
@@ -131,6 +140,10 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
 
   @override
   Widget build(BuildContext context) {
+    final player = ref.watch(
+      musicPlaybackSessionProvider.select((session) => session.player),
+    );
+    _bindPlayer(player);
     final center = ref.watch(musicCenterControllerProvider).asData?.value;
     final currentItem = center?.currentItem;
     final track = currentItem?.track;

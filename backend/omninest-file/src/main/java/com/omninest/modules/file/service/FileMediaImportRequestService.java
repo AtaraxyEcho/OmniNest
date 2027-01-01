@@ -53,6 +53,7 @@ public class FileMediaImportRequestService {
     private final FileNodeRepository fileNodeRepository;
     private final FileLifecycleGuard fileLifecycleGuard;
     private final FilePostProcessingTaskService postProcessingTaskService;
+    private final SharedSpaceService sharedSpaceService;
 
     /**
      * 校验所选文件/目录（支持个人空间与具读权限的共享空间）并展开目录中的匹配媒体，
@@ -178,6 +179,10 @@ public class FileMediaImportRequestService {
     private void validateAccess(UUID requesterUserId, FileNode node) {
         if (node.getSpaceType() == SpaceType.SHARED) {
             fileLifecycleGuard.requireReadable(requesterUserId, node.getId());
+            // 仅共享空间写权限成员或原上传者本人可手动触发媒体重导入，禁止只读浏览成员借他人身份入队后台任务。
+            if (!requesterUserId.equals(node.getOwnerUserId())) {
+                sharedSpaceService.requireSharedWrite(requesterUserId);
+            }
             return;
         }
         if (node.getSpaceType() == SpaceType.PERSONAL) {

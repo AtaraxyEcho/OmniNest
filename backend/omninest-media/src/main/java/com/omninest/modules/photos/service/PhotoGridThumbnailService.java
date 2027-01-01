@@ -32,6 +32,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
@@ -61,6 +62,7 @@ public class PhotoGridThumbnailService {
     private static final long MAX_DERIVATION_SOURCE_BYTES = 15L * 1024 * 1024;
     private static final long MAX_SOURCE_PIXELS = 25_000_000L;
     private static final int MAX_CONCURRENT_DERIVATIONS = 4;
+    private static final long IN_FLIGHT_WAIT_SECONDS = 15L;
     private static final int BUFFER_SIZE = 16 * 1024;
     private static final int RESOLVED_CACHE_MAX_ENTRIES = 8192;
     private static final Duration RESOLVED_CACHE_TTL = Duration.ofMinutes(15);
@@ -364,7 +366,7 @@ public class PhotoGridThumbnailService {
 
     private DerivationOutcome joinQuietly(CompletableFuture<DerivationOutcome> future) {
         try {
-            return future.get();
+            return future.get(IN_FLIGHT_WAIT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             return new DerivationOutcome(null, Freshness.RETRY_SOON);

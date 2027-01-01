@@ -970,16 +970,23 @@ def _require_sidecar_auth(
             ",".join(missing_headers),
         )
         raise HTTPException(status_code=401, detail="Unauthorized")
+    if len(timestamp) > 16:
+        logger.warning(
+            "侧车鉴权拒绝: 时间戳长度异常 path=%s timestamp=%r",
+            request.url.path,
+            timestamp[:32],
+        )
+        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         timestamp_value = int(timestamp)
-    except ValueError as exception:
+        skew_seconds = abs(int(time.time()) - timestamp_value)
+    except (ValueError, OverflowError) as exception:
         logger.warning(
-            "侧车鉴权拒绝: 时间戳非整数 path=%s timestamp=%r",
+            "侧车鉴权拒绝: 时间戳非法 path=%s timestamp=%r",
             request.url.path,
             timestamp[:32],
         )
         raise HTTPException(status_code=401, detail="Unauthorized") from exception
-    skew_seconds = abs(time.time() - timestamp_value)
     if skew_seconds > SIDECAR_CLOCK_SKEW_SECONDS:
         logger.warning(
             "侧车鉴权拒绝: 时钟偏差超限 path=%s skew=%.1fs limit=%ds",
@@ -1312,10 +1319,10 @@ def _consume_future_exception(future: asyncio.Future) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 配置遗漏必须在容器启动阶段暴露：否则健康检查通过，首批 AI 任务才逐请求 503。
-    if len(SIDECAR_SECRET) < 32:
+    # 配置遗漏或仍保留发布占位符必须在容器启动阶段暴露：否则健康检查通过，首批 AI 任务才逐请求 503。
+    if len(SIDECAR_SECRET) < 32 or SIDECAR_SECRET.upper().startswith("CHANGE_ME"):
         raise RuntimeError(
-            "OMNINEST_AI_SIDECAR_SECRET 未配置或长度不足 32 字符，拒绝启动"
+            "OMNINEST_AI_SIDECAR_SECRET 未配置、仍为占位符或长度不足 32 字符，拒绝启动"
         )
     stop_event = asyncio.Event()
 
@@ -1405,6 +1412,8 @@ async def guard_analysis_uploads(request: Request, call_next):
             declared = int(declared_length)
         except ValueError:
             return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})
+        if declared < 0:
+            return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})
         if declared > max_body_bytes:
             detail = (
                 "TTS payload exceeds size limit"
@@ -1425,6 +1434,13 @@ async def guard_analysis_uploads(request: Request, call_next):
                 )
             chunks.append(chunk)
         request._body = b"".join(chunks)
+    else:
+        # /analyze-content 的分块传输缺少 Content-Length 时会绕过体积上限并在 /tmp 无界落盘；
+        # 强制要求显式 Content-Length（后端 HttpClient 始终发送定长多部分请求）。
+        return JSONResponse(
+            status_code=411,
+            content={"detail": "Content-Length header is required for /analyze-content"},
+        )
     slot_timeout = (
         TTS_SLOT_WAIT_TIMEOUT_SEC
         if path == "/tts/synthesize"

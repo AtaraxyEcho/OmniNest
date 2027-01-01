@@ -86,6 +86,10 @@ public class PhotoMotionConsumer {
         } catch (Throwable e) {
             log.error("动态视频提取失败: fileNodeId={}", event.fileNodeId(), e);
             failAndAck(channel, deliveryTag, tracked, event, e);
+        } finally {
+            if (tracked != null) {
+                taskTracker.releaseHeartbeat(tracked.taskId());
+            }
         }
     }
 

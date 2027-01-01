@@ -193,6 +193,10 @@ public class DerivedAssetOrphanScanner {
         );
         if (derivedObjectReferenceQueries != null) {
             for (DerivedObjectReferenceQuery query : derivedObjectReferenceQueries) {
+                // FileObjectReferenceQuery 与 ReaderPageAssetReferenceQuery 已显式注入，跳过避免同一批键重复查库。
+                if (query == fileObjectReferenceQuery || query == readerPageAssetReferenceQuery) {
+                    continue;
+                }
                 referencedKeys.addAll(query.findReferencedObjectKeys(bucket, candidateKeys));
             }
         }

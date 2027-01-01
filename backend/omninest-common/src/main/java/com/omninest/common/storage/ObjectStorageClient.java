@@ -206,6 +206,16 @@ public interface ObjectStorageClient {
     InputStream getObject(ObjectStorageKey key, long offset, long length);
 
     /**
+     * 判断存储桶是否存在且可访问。
+     *
+     * @param bucket 存储桶名称
+     * @return 存储桶存在并可访问时返回 true
+     */
+    default boolean bucketExists(String bucket) {
+        return true;
+    }
+
+    /**
      * 判断对象是否存在。
      *
      * @param key 对象存储键

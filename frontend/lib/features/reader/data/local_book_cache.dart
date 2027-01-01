@@ -149,37 +149,42 @@ class LocalBookCache {
       return bytes;
     }
 
-    // 本地平台：文件系统缓存
-    final file = await _fileFor(itemId);
-    if (await file.exists()) {
-      try {
-        final bytes = await _vault.decryptToBytes(
-          source: file,
-          context: _context(itemId),
-          maxBytes: _maxCacheBytes,
-        );
-        await file.setLastAccessed(DateTime.now());
-        if (kDebugMode) {
-          readerDebugLog('LocalBookCache: encrypted cache hit for $itemId');
-        }
-        return bytes;
-      } on FormatException {
-        await file.delete();
-      }
-    }
-    if (nativeDownloader == null) {
+    // 本地平台：复用单飞下载队列，避免同一本书并发读取时出现重复下载与覆盖写竞态。
+    var file = await _ensureNativeCacheFile(
+      itemId,
+      nativeDownloader: nativeDownloader,
+    );
+    if (file == null) {
       return Uint8List(0);
     }
-    if (kDebugMode) {
-      readerDebugLog('LocalBookCache: downloading $itemId (native)');
+    try {
+      final bytes = await _vault.decryptToBytes(
+        source: file,
+        context: _context(itemId),
+        maxBytes: _maxCacheBytes,
+      );
+      await file.setLastAccessed(DateTime.now());
+      return bytes;
+    } on FormatException {
+      if (await file.exists()) {
+        await file.delete();
+      }
+      if (nativeDownloader == null) {
+        return Uint8List(0);
+      }
+      file = await _ensureNativeCacheFile(
+        itemId,
+        nativeDownloader: nativeDownloader,
+      );
+      if (file == null) {
+        return Uint8List(0);
+      }
+      return _vault.decryptToBytes(
+        source: file,
+        context: _context(itemId),
+        maxBytes: _maxCacheBytes,
+      );
     }
-    await _downloadToFile(file, itemId, nativeDownloader);
-    await _evictIfNeeded(protectedPath: file.path);
-    return _vault.decryptToBytes(
-      source: file,
-      context: _context(itemId),
-      maxBytes: _maxCacheBytes,
-    );
   }
 
   Future<File?> _ensureNativeCacheFile(

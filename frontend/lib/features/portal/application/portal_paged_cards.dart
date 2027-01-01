@@ -76,11 +76,12 @@ abstract class PortalPagedListController<T>
     if (current == null || current.loadingMore || !current.hasMore) {
       return;
     }
+    final epoch = ref.read(sessionEpochProvider);
     state = AsyncData(current.copyWith(loadingMore: true, clearError: true));
     final nextPage = current.items.length ~/ pageSize;
     try {
       final page = await fetchPage(nextPage, pageSize);
-      if (!ref.mounted) {
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
         return;
       }
       final latest = state.asData?.value;
@@ -121,13 +122,14 @@ abstract class PortalPagedListController<T>
     if (current == null) {
       return;
     }
+    final epoch = ref.read(sessionEpochProvider);
     final size =
         current.items.isEmpty
             ? pageSize
             : (current.items.length / pageSize).ceil() * pageSize;
     try {
       final page = await fetchPage(0, size);
-      if (!ref.mounted) {
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
         return;
       }
       state = AsyncData(
@@ -147,6 +149,13 @@ abstract class PortalPagedListController<T>
 class PortalContinueWatchingController
     extends PortalPagedListController<MovieContinueWatching> {
   List<MovieContinueWatching>? _fullList;
+
+  @override
+  Future<PortalPagedListState<MovieContinueWatching>> build() {
+    // Riverpod 3 依赖重建会复用同一 Notifier 实例，切换账号时必须清空内存缓存避免跨用户数据泄露。
+    _fullList = null;
+    return super.build();
+  }
 
   @override
   String itemKey(MovieContinueWatching item) => item.id;
@@ -284,6 +293,13 @@ class PortalVideoPreviewItem {
 class PortalVideoPreviewController
     extends PortalPagedListController<PortalVideoPreviewItem> {
   List<PortalVideoPreviewItem>? _merged;
+
+  @override
+  Future<PortalPagedListState<PortalVideoPreviewItem>> build() {
+    // Riverpod 3 依赖重建会复用同一 Notifier 实例，切换账号时必须清空内存缓存避免跨用户数据泄露。
+    _merged = null;
+    return super.build();
+  }
 
   @override
   String itemKey(PortalVideoPreviewItem item) => item.id;

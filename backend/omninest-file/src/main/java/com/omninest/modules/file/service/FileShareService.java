@@ -38,8 +38,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -60,7 +60,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FileShareService {
 
     /** 取消级联共享时每批清理权限的节点数。 */
@@ -77,6 +76,65 @@ public class FileShareService {
     private final ReadThroughCache readThroughCache;
     private final CredentialCipher credentialCipher;
     private final TransactionTemplate transactionTemplate;
+    private final SharedSpaceService sharedSpaceService;
+
+    @Autowired
+    public FileShareService(
+            FileNodeRepository fileNodeRepository,
+            ShareLinkRepository shareLinkRepository,
+            FileShareRecipientRepository shareRecipientRepository,
+            PasswordEncoder passwordEncoder,
+            FilePermissionService filePermissionService,
+            UserAccountQuery userAccountQuery,
+            FileNodeSupport fileNodeSupport,
+            FileSyncEventWriter syncEventWriter,
+            ReadThroughCache readThroughCache,
+            CredentialCipher credentialCipher,
+            TransactionTemplate transactionTemplate,
+            SharedSpaceService sharedSpaceService
+    ) {
+        this.fileNodeRepository = fileNodeRepository;
+        this.shareLinkRepository = shareLinkRepository;
+        this.shareRecipientRepository = shareRecipientRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.filePermissionService = filePermissionService;
+        this.userAccountQuery = userAccountQuery;
+        this.fileNodeSupport = fileNodeSupport;
+        this.syncEventWriter = syncEventWriter;
+        this.readThroughCache = readThroughCache;
+        this.credentialCipher = credentialCipher;
+        this.transactionTemplate = transactionTemplate;
+        this.sharedSpaceService = sharedSpaceService;
+    }
+
+    FileShareService(
+            FileNodeRepository fileNodeRepository,
+            ShareLinkRepository shareLinkRepository,
+            FileShareRecipientRepository shareRecipientRepository,
+            PasswordEncoder passwordEncoder,
+            FilePermissionService filePermissionService,
+            UserAccountQuery userAccountQuery,
+            FileNodeSupport fileNodeSupport,
+            FileSyncEventWriter syncEventWriter,
+            ReadThroughCache readThroughCache,
+            CredentialCipher credentialCipher,
+            TransactionTemplate transactionTemplate
+    ) {
+        this(
+                fileNodeRepository,
+                shareLinkRepository,
+                shareRecipientRepository,
+                passwordEncoder,
+                filePermissionService,
+                userAccountQuery,
+                fileNodeSupport,
+                syncEventWriter,
+                readThroughCache,
+                credentialCipher,
+                transactionTemplate,
+                null
+        );
+    }
 
     /**
      * 分页查询收到的分享。
@@ -314,6 +372,12 @@ public class FileShareService {
         if (node.getSpaceType() == SpaceType.SHARED
                 && NodeType.FOLDER.getValue().equals(node.getNodeType())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "共享空间文件夹不能生成对外分享链接");
+        }
+        // 共享空间停用或上传者已失去下载权限时，禁止生成公开或定向分享绕过共享空间管控。
+        if (node.getSpaceType() == SpaceType.SHARED
+                && sharedSpaceService != null
+                && !sharedSpaceService.canDownload(ownerUserId)) {
+            throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无权分享共享空间文件");
         }
         // 资源类型以节点真实类型为准：客户端传反类型会让公开访问按错误语义校验。
         String resourceType = node.getNodeType();

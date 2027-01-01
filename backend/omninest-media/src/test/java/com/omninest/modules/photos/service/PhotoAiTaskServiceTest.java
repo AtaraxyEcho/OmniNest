@@ -117,10 +117,12 @@ class PhotoAiTaskServiceTest {
         UUID successfulPhotoId = UUID.randomUUID();
         Mockito.when(configService.isAiEnabled()).thenReturn(true);
         Mockito.when(photoItemRepository.countByOwnerUserId(ownerUserId)).thenReturn(2L);
-        Mockito.when(photoItemRepository.findIdsByOwnerUserId(
+        Mockito.when(photoItemRepository.findPhotoIdsForAiAfter(
                         Mockito.eq(ownerUserId),
+                        ArgumentMatchers.anyCollection(),
+                        ArgumentMatchers.any(UUID.class),
                         ArgumentMatchers.any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(failedPhotoId, successfulPhotoId)));
+                .thenReturn(List.of(failedPhotoId, successfulPhotoId));
         Mockito.doThrow(new IllegalStateException("sidecar rejected image"))
                 .when(photoAiService).processPhoto(ownerUserId, failedPhotoId);
 
@@ -155,16 +157,18 @@ class PhotoAiTaskServiceTest {
         UUID tailPhoto = UUID.randomUUID();
         Mockito.when(configService.isAiEnabled()).thenReturn(true);
         Mockito.when(photoItemRepository.countByOwnerUserId(ownerUserId)).thenReturn(26L);
-        Mockito.when(photoItemRepository.findIdsByOwnerUserId(
+        Mockito.when(photoItemRepository.findPhotoIdsForAiAfter(
                         Mockito.eq(ownerUserId),
-                        Mockito.eq(PageRequest.of(0, 25, org.springframework.data.domain.Sort.by(
-                                org.springframework.data.domain.Sort.Direction.ASC, "id")))))
-                .thenReturn(new PageImpl<>(firstPage, PageRequest.of(0, 25), 26));
-        Mockito.when(photoItemRepository.findIdsByOwnerUserId(
+                        ArgumentMatchers.anyCollection(),
+                        Mockito.eq(new UUID(0L, 0L)),
+                        Mockito.eq(PageRequest.of(0, 25))))
+                .thenReturn(firstPage);
+        Mockito.when(photoItemRepository.findPhotoIdsForAiAfter(
                         Mockito.eq(ownerUserId),
-                        Mockito.eq(PageRequest.of(1, 25, org.springframework.data.domain.Sort.by(
-                                org.springframework.data.domain.Sort.Direction.ASC, "id")))))
-                .thenReturn(new PageImpl<>(List.of(tailPhoto), PageRequest.of(1, 25), 26));
+                        ArgumentMatchers.anyCollection(),
+                        Mockito.eq(firstPage.get(24)),
+                        Mockito.eq(PageRequest.of(0, 25))))
+                .thenReturn(List.of(tailPhoto));
 
         service.execute(new PhotoAiEvent(taskId, ownerUserId, null, Mode.LIBRARY_REANALYSIS));
 
@@ -177,10 +181,12 @@ class PhotoAiTaskServiceTest {
         UUID photoId = UUID.randomUUID();
         Mockito.when(configService.isAiEnabled()).thenReturn(true);
         Mockito.when(photoItemRepository.countByOwnerUserId(ownerUserId)).thenReturn(1L);
-        Mockito.when(photoItemRepository.findIdsByOwnerUserId(
+        Mockito.when(photoItemRepository.findPhotoIdsForAiAfter(
                         Mockito.eq(ownerUserId),
+                        ArgumentMatchers.anyCollection(),
+                        ArgumentMatchers.any(UUID.class),
                         ArgumentMatchers.any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(photoId)));
+                .thenReturn(List.of(photoId));
         Mockito.doThrow(new IllegalStateException("sidecar unavailable"))
                 .when(photoAiService).processPhoto(ownerUserId, photoId);
 

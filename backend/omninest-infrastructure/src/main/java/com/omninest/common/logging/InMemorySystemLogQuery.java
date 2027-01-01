@@ -36,10 +36,13 @@ public class InMemorySystemLogQuery implements SystemLogQuery {
     private static final String APPENDER_NAME = "OMNINEST_ADMIN_LOG_BUFFER";
     private static final Pattern SECRET_FIELD = Pattern.compile(
             "(?i)(password|secret(?:key)?|token|authorization|access[_-]?key|api[_-]?key|credential)"
-                    + "(\\s*[:=]\\s*)(\"[^\"]*\"|'[^']*'|[^\\s,;]+)"
+                    + "(\\s*[:=]\\s*)(?:(?:Bearer|Basic|Digest|Token)\\s+)?(\"[^\"]*\"|'[^']*'|[^\\s,;]+)"
     );
     private static final Pattern BEARER_TOKEN = Pattern.compile(
             "(?i)Bearer\\s+[A-Za-z0-9._~+/-]+=*"
+    );
+    private static final Pattern BASIC_TOKEN = Pattern.compile(
+            "(?i)Basic\\s+[A-Za-z0-9+/=_-]+"
     );
 
     private final Object lock = new Object();
@@ -151,6 +154,7 @@ public class InMemorySystemLogQuery implements SystemLogQuery {
         }
         String safe = SECRET_FIELD.matcher(message).replaceAll("$1$2[REDACTED]");
         safe = BEARER_TOKEN.matcher(safe).replaceAll("Bearer [REDACTED]");
+        safe = BASIC_TOKEN.matcher(safe).replaceAll("Basic [REDACTED]");
         if (safe.length() > MAX_MESSAGE_LENGTH) {
             safe = safe.substring(0, MAX_MESSAGE_LENGTH) + "…";
         }

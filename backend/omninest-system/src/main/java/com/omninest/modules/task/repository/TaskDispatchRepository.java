@@ -181,4 +181,30 @@ public interface TaskDispatchRepository extends JpaRepository<TaskDispatch, UUID
             @Param("publishedAt") Instant publishedAt,
             @Param("errorCode") String errorCode
     );
+
+    /**
+     * 释放本实例已领取但因熔断提前中止而尚未发送的租约，避免剩余行滞留在 PUBLISHING 直到租约到期。
+     *
+     * @param dispatchIds 未处理的投递记录 ID 集合
+     * @param instanceId 实例 ID
+     * @param updatedAt 释放时间
+     * @return 释放行数
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update TaskDispatch dispatch
+            set dispatch.status = 'PENDING',
+                dispatch.lockedBy = null,
+                dispatch.lockedUntil = null,
+                dispatch.updatedAt = :updatedAt,
+                dispatch.version = dispatch.version + 1
+            where dispatch.id in :dispatchIds
+            and dispatch.status = 'PUBLISHING'
+            and dispatch.lockedBy = :instanceId
+            """)
+    int releaseClaimsBatch(
+            @Param("dispatchIds") Collection<UUID> dispatchIds,
+            @Param("instanceId") String instanceId,
+            @Param("updatedAt") Instant updatedAt
+    );
 }

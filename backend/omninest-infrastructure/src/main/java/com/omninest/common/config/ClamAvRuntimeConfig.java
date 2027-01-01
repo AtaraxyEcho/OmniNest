@@ -13,7 +13,12 @@ import org.springframework.stereotype.Component;
 public class ClamAvRuntimeConfig {
     private static final String ENABLED = "clamav.enabled";
     private static final String HOST = "clamav.host";
+    private static final String PORT = "clamav.port";
     private static final String TIMEOUT_MILLIS = "clamav.timeout-millis";
+    private static final String CATALOG_DEFAULT_ENABLED = "false";
+    private static final String CATALOG_DEFAULT_HOST = "localhost";
+    private static final String CATALOG_DEFAULT_PORT = "3310";
+    private static final String CATALOG_DEFAULT_TIMEOUT_MILLIS = "2000000";
     private static final int MINIMUM_TIMEOUT_MILLIS = 1_000;
     private static final int MAXIMUM_TIMEOUT_MILLIS = 3_600_000;
 
@@ -65,7 +70,7 @@ public class ClamAvRuntimeConfig {
                 properties.isEnabled(),
                 true
         );
-        return configuredValue(ENABLED, "security.clamav.enabled")
+        return nonDefaultConfiguredValue(ENABLED, "security.clamav.enabled", CATALOG_DEFAULT_ENABLED)
                 .map(value -> parseBoolean(value, deploymentEnabled))
                 .orElse(deploymentEnabled);
     }
@@ -80,9 +85,10 @@ public class ClamAvRuntimeConfig {
                 "OMNINEST_CLAMAV_HOST",
                 HOST,
                 properties.getHost(),
-                "localhost"
+                CATALOG_DEFAULT_HOST
         );
-        return configuredValue(HOST, "security.clamav.host").orElse(deploymentHost);
+        return nonDefaultConfiguredValue(HOST, "security.clamav.host", CATALOG_DEFAULT_HOST)
+                .orElse(deploymentHost);
     }
 
     /**
@@ -91,7 +97,7 @@ public class ClamAvRuntimeConfig {
      * @return clamd TCP 端口
      */
     public int port() {
-        return configuredValue("clamav.port", "security.clamav.port")
+        return nonDefaultConfiguredValue(PORT, "security.clamav.port", CATALOG_DEFAULT_PORT)
                 .map(value -> parseInt(value, -1))
                 .filter(value -> value >= 1 && value <= 65_535)
                 .orElse(Math.clamp(properties.getPort(), 1, 65_535));
@@ -108,25 +114,41 @@ public class ClamAvRuntimeConfig {
                 MINIMUM_TIMEOUT_MILLIS,
                 MAXIMUM_TIMEOUT_MILLIS
         );
-        return configuredValue(TIMEOUT_MILLIS, "security.clamav.timeout-millis")
+        return nonDefaultConfiguredValue(
+                        TIMEOUT_MILLIS, "security.clamav.timeout-millis", CATALOG_DEFAULT_TIMEOUT_MILLIS)
                 .map(value -> parseInt(value, -1))
                 .filter(value -> value >= MINIMUM_TIMEOUT_MILLIS && value <= MAXIMUM_TIMEOUT_MILLIS)
                 .map(Duration::ofMillis)
                 .orElse(Duration.ofMillis(deploymentTimeout));
     }
 
-    private Optional<String> configuredValue(String key, String legacyKey) {
+    /**
+     * 过滤掉 V002 目录预置的未修改默认值，防止 Docker Compose 等显式环境变量被默认行静默覆盖。
+     */
+    private Optional<String> nonDefaultConfiguredValue(String key, String legacyKey, String catalogDefault) {
         if (configValueProvider == null) {
             return compatibilityValue(legacyKey);
         }
+        return lookupCachedOrLoad(key)
+                .map(String::trim)
+                .filter(value -> !value.isEmpty() && !value.equalsIgnoreCase(catalogDefault))
+                .or(() -> lookupCachedOrLoad(legacyKey)
+                        .map(String::trim)
+                        .filter(value -> !value.isEmpty() && !value.equalsIgnoreCase(catalogDefault)));
+    }
+
+    private Optional<String> lookupCachedOrLoad(String key) {
         Optional<String> cached = runtimeConfigCache == null
                 ? Optional.empty()
                 : runtimeConfigCache.get(key);
-        return cached.or(() -> configValueProvider.findByKey(key))
-                .or(() -> runtimeConfigCache == null
-                        ? Optional.empty()
-                        : runtimeConfigCache.get(legacyKey))
-                .or(() -> configValueProvider.findByKey(legacyKey));
+        if (cached.isPresent()) {
+            return cached;
+        }
+        Optional<String> loaded = configValueProvider.findByKey(key);
+        if (loaded.isPresent() && runtimeConfigCache != null && !configValueProvider.isSensitive(key)) {
+            runtimeConfigCache.put(key, loaded.get());
+        }
+        return loaded;
     }
 
     private Optional<String> compatibilityValue(String legacyKey) {

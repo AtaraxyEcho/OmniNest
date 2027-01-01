@@ -111,13 +111,19 @@ class AppEnvironment {
     return withLeading.endsWith('/') ? withLeading : '$withLeading/';
   }
 
-  /// 从 API 路径反推站点前缀：`/omninest/api/v1` 得 `/omninest/`，非该形态按根处理。
+  /// 从 API 路径反推站点前缀：`/omninest/api/v1` 或 `/omninest/api/v1/` 均得 `/omninest/`，非该形态按根处理。
   static String _prefixFromApiPath(String path) {
     const apiSuffix = '/api/v1';
-    if (!path.endsWith(apiSuffix)) {
+    var normalized = path;
+    while (normalized.endsWith('/') && normalized.length > 1) {
+      normalized = normalized.substring(0, normalized.length - 1);
+    }
+    if (!normalized.endsWith(apiSuffix)) {
       return '/';
     }
-    return _normalizePrefix(path.substring(0, path.length - apiSuffix.length));
+    return _normalizePrefix(
+      normalized.substring(0, normalized.length - apiSuffix.length),
+    );
   }
 
   static String _webBaseFromApiBaseUrl(String apiBaseUrl) {

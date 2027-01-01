@@ -224,9 +224,10 @@ class MusicPlaybackSessionController extends Notifier<MusicPlaybackSession> {
     unawaited(
       ensureMusicMediaSession(commands)
           .then((handler) {
-            // 会话可能在等待平台通道期间被销毁（登出/换号 invalidate）：此时
-            // 继续用 ref 读中心状态会命中 Riverpod 的失效 Ref 断言。
+            // 会话可能在等待平台通道期间被销毁（登出/换号 invalidate）：必须立即释放
+            // 平台媒体控制绑定并避免访问失效 Ref。
             if (!ref.mounted) {
+              unawaited(handler?.release(commands));
               return;
             }
             _mediaHandler = handler;
@@ -605,13 +606,17 @@ class MusicPlaybackSessionController extends Notifier<MusicPlaybackSession> {
               : null;
       if (_loadedItem != null && _player.state.playing) {
         await _player.pause();
+        if (!ref.mounted) return;
       }
       await _persistCurrent();
+      if (!ref.mounted) return;
       final pendingSeek = _takePendingSeek(item.playableKey) ?? livePosition;
       final shouldSeek = pendingSeek != null && pendingSeek > Duration.zero;
       await openMusicAudio(_player, url, play: play && !shouldSeek);
+      if (!ref.mounted) return;
       if (shouldSeek) {
         await _player.seek(pendingSeek);
+        if (!ref.mounted) return;
       }
       _loadedUrl = url;
       _loadedItem = item;
@@ -627,14 +632,16 @@ class MusicPlaybackSessionController extends Notifier<MusicPlaybackSession> {
       }
       if (play && shouldSeek) {
         await _player.play();
+        if (!ref.mounted) return;
       }
       state = state.copyWith(lastError: null);
     } catch (error) {
       _loadedUrl = null;
       _loadedItem = null;
       if (kDebugMode) {
-        devLog('[_syncPlayback] 音频打开失败: $error');
+        devLog('[_syncPlayback] 音频打开失败: ${error.runtimeType}');
       }
+      if (!ref.mounted) return;
       state = state.copyWith(lastError: error.toString());
     }
   }

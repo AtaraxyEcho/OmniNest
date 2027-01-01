@@ -20,6 +20,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 外部存储导入的失败分类与标准退避重试。
@@ -137,13 +139,26 @@ public class ExternalImportRetryService {
     }
 
     private void notifyFailed(UUID importTaskId, String errorSummary) {
-        importTaskRepository.findById(importTaskId).ifPresent(task -> notificationService.notifyOrLog(
-                task.getOwnerUserId(),
-                "TASK_FAILED",
-                "文件导入失败",
-                "导入失败: " + errorSummary,
-                Map.of("taskId", importTaskId.toString())
-        ));
+        importTaskRepository.findById(importTaskId).ifPresent(task -> {
+            UUID ownerUserId = task.getOwnerUserId();
+            Runnable publishNotification = () -> notificationService.notifyOrLog(
+                    ownerUserId,
+                    "TASK_FAILED",
+                    "文件导入失败",
+                    "导入失败: " + errorSummary,
+                    Map.of("taskId", importTaskId.toString())
+            );
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        publishNotification.run();
+                    }
+                });
+            } else {
+                publishNotification.run();
+            }
+        });
     }
 
     private String errorSummary(Throwable exception) {

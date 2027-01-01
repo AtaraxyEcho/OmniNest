@@ -31,12 +31,16 @@ if [ ! -f "${BACKUP_DIR}/MANIFEST.txt" ]; then
     exit 1
 fi
 
-# 旧版本产物没有校验文件，跳过并告警；校验不匹配时直接中止，避免恢复损坏数据。
+# 现代 CBC 加密备份无 AEAD 认证，必须依赖 SHA256SUMS 校验完整性，拒绝静默跳过；
+# 仅旧版本明文产物允许告警后继续。
 if [ -f "${BACKUP_DIR}/SHA256SUMS" ]; then
     (cd "${BACKUP_DIR}" && sha256sum -c SHA256SUMS) || {
         echo "错误: 备份文件 SHA-256 校验失败" >&2
         exit 1
     }
+elif [ "${ENCRYPTED_BACKUP}" = "true" ] || [ -f "${BACKUP_DIR}/KEYCHECK.enc" ]; then
+    echo "错误: 加密备份缺少 SHA256SUMS，拒绝在无完整性校验的情况下恢复 CBC 密文" >&2
+    exit 1
 else
     echo "警告: 备份缺少 SHA256SUMS（旧版本产物），跳过完整性校验" >&2
 fi
@@ -70,7 +74,12 @@ BACKUP_PASSPHRASE="${BACKUP_ENCRYPTION_KEY:-${CREDENTIAL_KEY:-}}"
 
 umask 077
 WORK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/omninest-restore.XXXXXX")"
-trap 'rm -rf "${WORK_TMP}" 2>/dev/null || true' EXIT
+cleanup_restore() {
+    rm -rf "${WORK_TMP}" 2>/dev/null || true
+}
+trap 'cleanup_restore; exit 130' INT
+trap 'cleanup_restore; exit 143' TERM
+trap cleanup_restore EXIT
 
 # 恢复前强校验容器已全部停止，避免在运行中的 SeaweedFS/rclone/PostgreSQL 脚下覆写数据卷导致脏写或锁冲突。
 running_containers="$(docker compose -f "${COMPOSE_FILE}" ps -q 2>/dev/null || true)"
@@ -231,6 +240,14 @@ until docker compose -f "${COMPOSE_FILE}" exec -T postgres \
 done
 
 echo "[4/6] 重建数据库 ${POSTGRES_DB}..."
+if [ "${ENCRYPTED_BACKUP}" = "true" ]; then
+    # 在 dropdb 销毁现库之前先验证 postgres.dump.enc 能完整解密，避免口令/密文损坏导致双失。
+    if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+        -pass env:BACKUP_PASSPHRASE -in "${BACKUP_DIR}/postgres.dump.enc" > /dev/null 2>&1; then
+        echo "错误: postgres.dump.enc 解密预检失败，已中止恢复（未销毁现有数据库）" >&2
+        exit 1
+    fi
+fi
 # dropdb/recreatedb 需要连接可用；容器内本地信任认证。
 # .env 的库名/用户名可能含空格或分号，统一用位置参数传入，禁止拼进 sh -c 脚本。
 docker compose -f "${COMPOSE_FILE}" exec -T postgres \

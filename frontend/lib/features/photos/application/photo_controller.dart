@@ -104,6 +104,19 @@ final photoDetailProvider = FutureProvider.autoDispose
     .family<PhotoItem, String>((ref, photoId) async {
       ref.watch(sessionEpochProvider);
       final link = ref.keepAlive();
+      Timer? expireTimer;
+      // 仅在无监听后短时保活（短于签名 URL 有效期），避免无界内存泄漏与长期缓存过期签名。
+      ref.onCancel(() {
+        expireTimer?.cancel();
+        expireTimer = Timer(const Duration(minutes: 4), link.close);
+      });
+      ref.onResume(() {
+        expireTimer?.cancel();
+        expireTimer = null;
+      });
+      ref.onDispose(() {
+        expireTimer?.cancel();
+      });
       try {
         final photo = await ref
             .watch(photoRepositoryProvider)
@@ -120,6 +133,18 @@ final photoAlbumDetailProvider = FutureProvider.autoDispose
     .family<PhotoAlbumDetail, String>((ref, albumId) async {
       ref.watch(sessionEpochProvider);
       final link = ref.keepAlive();
+      Timer? expireTimer;
+      ref.onCancel(() {
+        expireTimer?.cancel();
+        expireTimer = Timer(const Duration(minutes: 4), link.close);
+      });
+      ref.onResume(() {
+        expireTimer?.cancel();
+        expireTimer = null;
+      });
+      ref.onDispose(() {
+        expireTimer?.cancel();
+      });
       try {
         return await ref.watch(photoRepositoryProvider).getAlbumDetail(albumId);
       } catch (_) {
@@ -263,6 +288,12 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
         favoriteTotalElements: favoritePage.totalElements,
         photoRefreshVersion: live.photoRefreshVersion + 1,
         favoriteRefreshVersion: live.favoriteRefreshVersion + 1,
+        isLoadingMorePhotos: false,
+        isLoadingMoreFavorites: false,
+        isLoadingMoreTimeline: false,
+        isLoadingGroups: false,
+        isLoadingMoreGroups: false,
+        isLoadingRelationGraph: false,
         clearPhotoPageError: true,
         clearFavoritePageError: true,
         // copyWith 把 errorMessage 的 null 当作「不修改」，只传 null 清不掉上一轮的
@@ -340,6 +371,12 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
         favoriteTotalElements: favoritePage.totalElements,
         photoRefreshVersion: live.photoRefreshVersion + 1,
         favoriteRefreshVersion: live.favoriteRefreshVersion + 1,
+        isLoadingMorePhotos: false,
+        isLoadingMoreFavorites: false,
+        isLoadingMoreTimeline: false,
+        isLoadingGroups: false,
+        isLoadingMoreGroups: false,
+        isLoadingRelationGraph: false,
         clearError: true,
       ),
     );
@@ -380,6 +417,7 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
 
   @override
   void _setError(String message) {
+    if (!ref.mounted) return;
     final current = state.asData?.value;
     if (current != null) {
       state = AsyncData(current.copyWith(errorMessage: message));
@@ -399,7 +437,14 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
     if (current == null) return;
     _importRefreshEpoch++;
     _refreshGeneration++;
-    state = AsyncData(current.copyWith(tab: tab, searchQuery: ''));
+    state = AsyncData(
+      current.copyWith(
+        tab: tab,
+        searchQuery: '',
+        isLoadingMorePhotos: false,
+        isLoadingMoreFavorites: false,
+      ),
+    );
     _searchDebounce?.cancel();
     if (current.searchQuery.isNotEmpty &&
         (tab == PhotoTab.all || tab == PhotoTab.favorites)) {
@@ -446,6 +491,12 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
         selectedPhotoIds: const {},
         tab: targetTab ?? current.tab,
         searchQuery: targetTab != null ? '' : null,
+        isLoadingMorePhotos: false,
+        isLoadingMoreFavorites: false,
+        isLoadingMoreTimeline: false,
+        isLoadingGroups: false,
+        isLoadingMoreGroups: false,
+        isLoadingRelationGraph: false,
       ),
     );
     _importRefreshEpoch++;
@@ -457,6 +508,9 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
     }
     if (view == FrameView.trash) {
       unawaited(loadTrashPage());
+    }
+    if (view == FrameView.timeline && current.timeline == null) {
+      unawaited(loadTimeline());
     }
     if (view == FrameView.locations) {
       // 每次进入地点视图重取服务端分组：删除或移动照片后卡片计数不能停在旧快照。
@@ -525,7 +579,13 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
     if (current == null) return;
     _importRefreshEpoch++;
     _refreshGeneration++;
-    state = AsyncData(current.copyWith(searchQuery: query));
+    state = AsyncData(
+      current.copyWith(
+        searchQuery: query,
+        isLoadingMorePhotos: false,
+        isLoadingMoreFavorites: false,
+      ),
+    );
     if (current.tab != PhotoTab.all && current.tab != PhotoTab.favorites) {
       return;
     }
@@ -653,6 +713,7 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
       } else {
         await _repo.addFavorite(photoId);
       }
+      if (!ref.mounted) return;
       if (ref.exists(photoDetailProvider(photoId))) {
         ref.invalidate(photoDetailProvider(photoId));
       }
@@ -720,9 +781,13 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
   Future<void> applyEditedImage(String photoId, Uint8List bytes) async {
     try {
       await _repo.applyEditedImage(photoId, bytes);
+      if (!ref.mounted) return;
+      ref.read(photoDetailMemoryCacheProvider).invalidate(photoId);
       ref.invalidate(photoDetailProvider(photoId));
     } on Exception catch (e) {
-      _setError(userFacingErrorText(e));
+      if (ref.mounted) {
+        _setError(userFacingErrorText(e));
+      }
       rethrow;
     }
   }
@@ -732,7 +797,9 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
     try {
       await _repo.backfillGeocode(photoId);
     } on Exception catch (e) {
-      _setError(userFacingErrorText(e));
+      if (ref.mounted) {
+        _setError(userFacingErrorText(e));
+      }
       rethrow;
     }
   }

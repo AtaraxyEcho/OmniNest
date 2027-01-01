@@ -1,5 +1,6 @@
 package com.omninest.worker.runtime;
 
+import com.omninest.common.error.BusinessException;
 import com.omninest.common.runtime.WorkerRuntimeRegistry;
 import com.omninest.common.security.OutboundEndpointRules;
 import com.omninest.common.security.SafeUrlValidator;
@@ -83,11 +84,14 @@ public class WorkerRuntimeReporter {
                 return CapabilityStatus.up("照片 AI 侧车可用");
             }
             return CapabilityStatus.down("照片 AI 健康检查状态码=" + response.statusCode());
-        } catch (IOException | IllegalArgumentException exception) {
+        } catch (IOException | IllegalArgumentException | BusinessException exception) {
             return CapabilityStatus.down("照片 AI 侧车不可访问");
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             return CapabilityStatus.down("照片 AI 健康检查被中断");
+        } catch (RuntimeException exception) {
+            log.warn("照片 AI 健康检查发生未预期异常: errorType={}", exception.getClass().getSimpleName());
+            return CapabilityStatus.down("照片 AI 健康检查异常");
         }
     }
 

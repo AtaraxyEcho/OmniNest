@@ -327,18 +327,26 @@ extension FileBrowserSelectionActions on FileBrowserController {
     String? parentId,
     String name, {
     bool shared = false,
-  }) async {
-    final created =
-        shared
-            ? await _repository.createSharedFolder(
-              parentId: parentId,
-              name: name,
-            )
-            : await _repository.createFolder(parentId: parentId, name: name);
-    registerFileEcho([created.id]);
-    _insertCreatedFolderLocally(created);
-    await refreshFileNodesForCurrentSection();
-    return created;
+  }) {
+    return _runLockedMutation(
+      'createFolderInParent:${shared ? 'SHARED' : 'PERSONAL'}:${parentId ?? ''}:$name',
+      () async {
+        final created =
+            shared
+                ? await _repository.createSharedFolder(
+                  parentId: parentId,
+                  name: name,
+                )
+                : await _repository.createFolder(
+                  parentId: parentId,
+                  name: name,
+                );
+        registerFileEcho([created.id]);
+        _insertCreatedFolderLocally(created);
+        await refreshFileNodesForCurrentSection();
+        return created;
+      },
+    );
   }
 
   /// 把服务端返回的新目录先合并到当前列表，让主列表和左侧树在同一帧
@@ -624,57 +632,59 @@ extension FileBrowserSelectionActions on FileBrowserController {
 
   Future<List<String>> batchDeleteFiles() async {
     final current = _currentState;
-    final echoIds = current?.selectedFileIds.toList() ?? const <String>[];
-    registerFileEcho(echoIds);
     final ids = current?.selectedFileIds;
     if (ids == null || ids.isEmpty) {
       return const <String>[];
     }
     final idList = ids.toList();
     final isShared = current?.spaceType == 'SHARED';
-    return _runAction(FileOperation.batchMoveToRecycleBin, () async {
-      // 行先消失、选中栏先收起，再等回收站接口。
-      _removeNodesLocally(idList);
-      List<String> deletedIds = idList;
-      try {
-        if (isShared) {
-          for (final id in idList) {
-            await _repository.deleteSharedFile(id);
+    return _runLockedMutation('batchDelete:${idList.join(',')}', () async {
+      registerFileEcho(idList);
+      return _runAction(FileOperation.batchMoveToRecycleBin, () async {
+        // 行先消失、选中栏先收起，再等回收站接口。
+        _removeNodesLocally(idList);
+        List<String> deletedIds = idList;
+        try {
+          if (isShared) {
+            for (final id in idList) {
+              await _repository.deleteSharedFile(id);
+            }
+          } else {
+            final results = await _repository.batchDeleteFiles(idList);
+            deletedIds = _assertBatchSucceeded(results, idList);
           }
-        } else {
-          final results = await _repository.batchDeleteFiles(idList);
-          deletedIds = _assertBatchSucceeded(results, idList);
+        } on Object {
+          // 失败回滚：重新拉当前分区，被移掉的行会回来。
+          await refreshFileNodesForCurrentSection();
+          rethrow;
         }
-      } on Object {
-        // 失败回滚：重新拉当前分区，被移掉的行会回来。
+        _clearSelection();
+        _clearInspection();
         await refreshFileNodesForCurrentSection();
-        rethrow;
-      }
-      _clearSelection();
-      _clearInspection();
-      await refreshFileNodesForCurrentSection();
-      return deletedIds;
+        return deletedIds;
+      });
     });
   }
 
   Future<void> batchRestoreFiles() async {
-    final echoIds = _currentState?.selectedFileIds.toList() ?? const <String>[];
-    registerFileEcho(echoIds);
     final ids = _currentState?.selectedFileIds;
     if (ids == null || ids.isEmpty) {
       return;
     }
     final idList = ids.toList();
-    await _runAction(FileOperation.batchRestore, () async {
-      try {
-        final results = await _repository.batchRestoreFiles(idList);
-        _assertBatchSucceeded(results, idList);
-      } on Object {
+    return _runLockedMutation('batchRestore:${idList.join(',')}', () async {
+      registerFileEcho(idList);
+      await _runAction(FileOperation.batchRestore, () async {
+        try {
+          final results = await _repository.batchRestoreFiles(idList);
+          _assertBatchSucceeded(results, idList);
+        } on Object {
+          await showRecycleBin();
+          rethrow;
+        }
+        _clearSelection();
         await showRecycleBin();
-        rethrow;
-      }
-      _clearSelection();
-      await showRecycleBin();
+      });
     });
   }
 
@@ -685,14 +695,16 @@ extension FileBrowserSelectionActions on FileBrowserController {
     if (fileIds.isEmpty) {
       return;
     }
-    registerFileEcho(fileIds);
-    await _runAction(FileOperation.batchRestore, () async {
-      try {
-        final results = await _repository.batchRestoreFiles(fileIds);
-        _assertBatchSucceeded(results, fileIds);
-      } finally {
-        await refreshFileNodesForCurrentSection();
-      }
+    return _runLockedMutation('undoDelete:${fileIds.join(',')}', () async {
+      registerFileEcho(fileIds);
+      await _runAction(FileOperation.batchRestore, () async {
+        try {
+          final results = await _repository.batchRestoreFiles(fileIds);
+          _assertBatchSucceeded(results, fileIds);
+        } finally {
+          await refreshFileNodesForCurrentSection();
+        }
+      });
     });
   }
 
@@ -702,47 +714,54 @@ extension FileBrowserSelectionActions on FileBrowserController {
     if (ids == null || ids.isEmpty) {
       return;
     }
-    await _runAction(FileOperation.batchPurge, () async {
-      await _repository.batchPurgeFiles(ids.toList());
-      _clearSelection();
-      _removeFromRecycleBin(ids);
-      notifyTaskSubmitted();
+    final idList = ids.toList();
+    return _runLockedMutation('batchPurge:${idList.join(',')}', () async {
+      await _runAction(FileOperation.batchPurge, () async {
+        await _repository.batchPurgeFiles(idList);
+        _clearSelection();
+        _removeFromRecycleBin(ids);
+        notifyTaskSubmitted();
+      });
     });
   }
 
   Future<void> batchMoveFiles(String targetParentId) async {
     final current = _currentState;
-    final echoIds = current?.selectedFileIds.toList() ?? const <String>[];
-    registerFileEcho(echoIds);
     final ids = current?.selectedFileIds;
     if (ids == null || ids.isEmpty) {
       return;
     }
     final idList = ids.toList();
     final isShared = current?.spaceType == 'SHARED';
-    await _runAction(FileOperation.batchMove, () async {
-      try {
-        if (isShared) {
-          for (final id in idList) {
-            await _repository.moveSharedFile(
-              fileId: id,
-              parentId: targetParentId,
-            );
+    return _runLockedMutation(
+      'batchMove:$targetParentId:${idList.join(',')}',
+      () async {
+        registerFileEcho(idList);
+        await _runAction(FileOperation.batchMove, () async {
+          try {
+            if (isShared) {
+              for (final id in idList) {
+                await _repository.moveSharedFile(
+                  fileId: id,
+                  parentId: targetParentId,
+                );
+              }
+            } else {
+              final results = await _repository.batchMoveFiles(
+                idList,
+                targetParentId,
+              );
+              _assertBatchSucceeded(results, idList);
+            }
+          } on Object {
+            await refreshFileNodesForCurrentSection();
+            rethrow;
           }
-        } else {
-          final results = await _repository.batchMoveFiles(
-            idList,
-            targetParentId,
-          );
-          _assertBatchSucceeded(results, idList);
-        }
-      } on Object {
-        await refreshFileNodesForCurrentSection();
-        rethrow;
-      }
-      _clearSelection();
-      await refreshFileNodesForCurrentSection();
-    });
+          _clearSelection();
+          await refreshFileNodesForCurrentSection();
+        });
+      },
+    );
   }
 
   /// 拖拽落点移动：显式给 id 集（被拖的行未必是当前选中集）。
@@ -764,28 +783,36 @@ extension FileBrowserSelectionActions on FileBrowserController {
         allAlreadyInTarget) {
       return;
     }
-    registerFileEcho(ids);
-    await _runAction(FileOperation.batchMove, () async {
-      _removeNodesLocally(ids);
-      try {
-        if (current?.spaceType == 'SHARED') {
-          for (final id in ids) {
-            await _repository.moveSharedFile(
-              fileId: id,
-              parentId: targetParentId,
-            );
+    return _runLockedMutation(
+      'moveFiles:$targetParentId:${ids.join(',')}',
+      () async {
+        registerFileEcho(ids);
+        await _runAction(FileOperation.batchMove, () async {
+          _removeNodesLocally(ids);
+          try {
+            if (current?.spaceType == 'SHARED') {
+              for (final id in ids) {
+                await _repository.moveSharedFile(
+                  fileId: id,
+                  parentId: targetParentId,
+                );
+              }
+            } else {
+              final results = await _repository.batchMoveFiles(
+                ids,
+                targetParentId,
+              );
+              _assertBatchSucceeded(results, ids);
+            }
+          } on Object {
+            await refreshFileNodesForCurrentSection();
+            rethrow;
           }
-        } else {
-          final results = await _repository.batchMoveFiles(ids, targetParentId);
-          _assertBatchSucceeded(results, ids);
-        }
-      } on Object {
-        await refreshFileNodesForCurrentSection();
-        rethrow;
-      }
-      _clearSelection();
-      await refreshFileNodesForCurrentSection();
-    });
+          _clearSelection();
+          await refreshFileNodesForCurrentSection();
+        });
+      },
+    );
   }
 
   Future<void> batchAddFavorites() async {
@@ -793,17 +820,19 @@ extension FileBrowserSelectionActions on FileBrowserController {
     if (ids.isEmpty) {
       return;
     }
-    await _runAction(FileOperation.batchAddFavorite, () async {
-      _flipFavoritesLocally(ids, favorited: true);
-      _clearSelection();
-      try {
-        await _repository.batchAddFavorites(ids);
-      } on Object {
+    return _runLockedMutation('batchAddFav:${ids.join(',')}', () async {
+      await _runAction(FileOperation.batchAddFavorite, () async {
+        _flipFavoritesLocally(ids, favorited: true);
+        _clearSelection();
+        try {
+          await _repository.batchAddFavorites(ids);
+        } on Object {
+          await _refreshFavoritesData();
+          await refreshFileNodesForCurrentSection();
+          rethrow;
+        }
         await _refreshFavoritesData();
-        await refreshFileNodesForCurrentSection();
-        rethrow;
-      }
-      await _refreshFavoritesData();
+      });
     });
   }
 
@@ -812,17 +841,19 @@ extension FileBrowserSelectionActions on FileBrowserController {
     if (ids.isEmpty) {
       return;
     }
-    await _runAction(FileOperation.batchRemoveFavorite, () async {
-      _flipFavoritesLocally(ids, favorited: false);
-      _clearSelection();
-      try {
-        await _repository.batchRemoveFavorites(ids);
-      } on Object {
+    return _runLockedMutation('batchRemoveFav:${ids.join(',')}', () async {
+      await _runAction(FileOperation.batchRemoveFavorite, () async {
+        _flipFavoritesLocally(ids, favorited: false);
+        _clearSelection();
+        try {
+          await _repository.batchRemoveFavorites(ids);
+        } on Object {
+          await _refreshFavoritesData();
+          await refreshFileNodesForCurrentSection();
+          rethrow;
+        }
         await _refreshFavoritesData();
-        await refreshFileNodesForCurrentSection();
-        rethrow;
-      }
-      await _refreshFavoritesData();
+      });
     });
   }
 
@@ -836,26 +867,28 @@ extension FileBrowserSelectionActions on FileBrowserController {
     bool originalQuality = true,
     bool includeLocation = true,
     List<String> recipientUserIds = const <String>[],
-  }) async {
-    return _runAction(FileOperation.createShareLink, () async {
-      final share = await _repository.createShareLink(
-        resourceId: file.id,
-        resourceType: file.isFolder ? 'FOLDER' : 'FILE',
-        password: password,
-        generatePassword: generatePassword,
-        expiresAt: expiresAt,
-        maxAccessCount: maxAccessCount,
-        allowDownloads: allowDownloads,
-        originalQuality: originalQuality,
-        includeLocation: includeLocation,
-        recipientUserIds: recipientUserIds,
-      );
-      final current = _currentState;
-      if (current != null) {
-        final myShares = await _repository.listMyShares();
-        _emitState(_liveOr(current).copyWith(myShares: myShares));
-      }
-      return share;
+  }) {
+    return _runLockedMutation('createShare:${file.id}', () {
+      return _runAction(FileOperation.createShareLink, () async {
+        final share = await _repository.createShareLink(
+          resourceId: file.id,
+          resourceType: file.isFolder ? 'FOLDER' : 'FILE',
+          password: password,
+          generatePassword: generatePassword,
+          expiresAt: expiresAt,
+          maxAccessCount: maxAccessCount,
+          allowDownloads: allowDownloads,
+          originalQuality: originalQuality,
+          includeLocation: includeLocation,
+          recipientUserIds: recipientUserIds,
+        );
+        final current = _currentState;
+        if (current != null) {
+          final myShares = await _repository.listMyShares();
+          _emitState(_liveOr(current).copyWith(myShares: myShares));
+        }
+        return share;
+      });
     });
   }
 
@@ -866,6 +899,21 @@ extension FileBrowserSelectionActions on FileBrowserController {
     final repo = _repository;
     if (repo is FileBatchDownloadRepository) {
       return (repo as FileBatchDownloadRepository).batchDownloadBytes(fileIds);
+    }
+    throw const AppException(
+      code: AppErrorCodes.operationFailed,
+      message: AppErrorCodes.operationFailed,
+    );
+  }
+
+  /// 原生平台流式下载批量 ZIP 到目标文件路径，避免在内存缓冲整个归档。
+  Future<void> batchDownloadToFile(List<String> fileIds, String savePath) {
+    final repo = _repository;
+    if (repo is FileBatchDownloadRepository) {
+      return (repo as FileBatchDownloadRepository).batchDownloadToFile(
+        fileIds,
+        savePath,
+      );
     }
     throw const AppException(
       code: AppErrorCodes.operationFailed,
@@ -891,53 +939,57 @@ extension FileBrowserSelectionActions on FileBrowserController {
     bool? allowDownloads,
     bool? originalQuality,
     bool? includeLocation,
-  }) async {
-    return _runAction(FileOperation.createShareLink, () async {
-      final updated = await _repository.updateShareLink(
-        shareId: shareId,
-        password: clearPassword ? '' : password,
-        expiresAt: clearExpiry ? '' : expiresAt?.toUtc().toIso8601String(),
-        maxAccessCount: clearMaxAccessCount ? 0 : maxAccessCount,
-        allowDownloads: allowDownloads,
-        originalQuality: originalQuality,
-        includeLocation: includeLocation,
-      );
-      final current = _currentState;
-      if (current != null) {
-        final myShares = await _repository.listMyShares();
-        if (uploadRef.mounted) {
-          _emitState(_liveOr(current).copyWith(myShares: myShares));
+  }) {
+    return _runLockedMutation('updateShare:$shareId', () {
+      return _runAction(FileOperation.createShareLink, () async {
+        final updated = await _repository.updateShareLink(
+          shareId: shareId,
+          password: clearPassword ? '' : password,
+          expiresAt: clearExpiry ? '' : expiresAt?.toUtc().toIso8601String(),
+          maxAccessCount: clearMaxAccessCount ? 0 : maxAccessCount,
+          allowDownloads: allowDownloads,
+          originalQuality: originalQuality,
+          includeLocation: includeLocation,
+        );
+        final current = _currentState;
+        if (current != null) {
+          final myShares = await _repository.listMyShares();
+          if (uploadRef.mounted) {
+            _emitState(_liveOr(current).copyWith(myShares: myShares));
+          }
         }
-      }
-      return updated;
+        return updated;
+      });
     });
   }
 
-  Future<void> revokeShare(FileShareLink share) async {
-    await _runAction(FileOperation.revokeShare, () async {
-      await _repository.revokeShare(share.id);
-      final activeSection = _currentState?.section;
-      if (activeSection == FileManagerSection.shareManagement) {
-        await showShareLinks();
-      } else if (activeSection == FileManagerSection.myShares) {
-        await showMyShares();
-      } else {
-        // 在文件列表弹窗内撤销分享时不得把背景页面强切到「我的分享」，仅静默同步分享缓存。
-        final current = _currentState;
-        if (current != null) {
-          final updatedShares = current.myShares
-              .where((item) => item.id != share.id)
-              .toList(growable: false);
-          final updatedLinks = current.shareLinks
-              .where((item) => item.id != share.id)
-              .toList(growable: false);
-          _emitState(
-            _liveOr(
-              current,
-            ).copyWith(myShares: updatedShares, shareLinks: updatedLinks),
-          );
+  Future<void> revokeShare(FileShareLink share) {
+    return _runLockedMutation('revokeShare:${share.id}', () async {
+      await _runAction(FileOperation.revokeShare, () async {
+        await _repository.revokeShare(share.id);
+        final activeSection = _currentState?.section;
+        if (activeSection == FileManagerSection.shareManagement) {
+          await showShareLinks();
+        } else if (activeSection == FileManagerSection.myShares) {
+          await showMyShares();
+        } else {
+          // 在文件列表弹窗内撤销分享时不得把背景页面强切到「我的分享」，仅静默同步分享缓存。
+          final current = _currentState;
+          if (current != null) {
+            final updatedShares = current.myShares
+                .where((item) => item.id != share.id)
+                .toList(growable: false);
+            final updatedLinks = current.shareLinks
+                .where((item) => item.id != share.id)
+                .toList(growable: false);
+            _emitState(
+              _liveOr(
+                current,
+              ).copyWith(myShares: updatedShares, shareLinks: updatedLinks),
+            );
+          }
         }
-      }
+      });
     });
   }
 }

@@ -233,6 +233,21 @@ public class TaskDispatchService {
     }
 
     /**
+     * 批量释放本实例尚未尝试发送的投递租约，使其可由下一轮或其他实例立即接手。
+     *
+     * @param dispatchIds 未处理的投递记录 ID 集合
+     * @param releasedAt 释放时间
+     * @return 实际释放行数
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int releaseClaimsBatch(Collection<UUID> dispatchIds, Instant releasedAt) {
+        if (dispatchIds == null || dispatchIds.isEmpty()) {
+            return 0;
+        }
+        return repository.releaseClaimsBatch(dispatchIds, properties.getInstanceId(), releasedAt);
+    }
+
+    /**
      * 记录发布失败并设置退避。
      *
      * @param dispatch 投递快照

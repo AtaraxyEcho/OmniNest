@@ -17,16 +17,21 @@ extension FileBrowserUploadRuntime on FileBrowserController {
     FileUploadQueueItem item,
     XFile file,
   ) async {
-    await _runAction(FileOperation.resumeUpload, () async {
-      final fileSize = await file.length();
-      if (fileSize != item.sizeBytes) {
-        throw const AppException(
-          code: AppErrorCodes.uploadRebindSizeMismatch,
-          message: '所选文件大小与原上传会话不一致',
-        );
-      }
-      final api = uploadRef.read(fileApiProvider);
-      final extended = await api.extendUploadSession(item.uploadId);
+    clearActionError();
+    final fileSize = await file.length();
+    if (fileSize != item.sizeBytes) {
+      const error = AppException(
+        code: AppErrorCodes.uploadRebindSizeMismatch,
+        message: '所选文件大小与原上传会话不一致',
+      );
+      _recordActionError(FileOperation.resumeUpload, error);
+      throw error;
+    }
+    final api = uploadRef.read(fileApiProvider);
+    late final FileUploadSession extended;
+    late final List<FileUploadPart> sessionParts;
+    try {
+      extended = await api.extendUploadSession(item.uploadId);
       final partsInfo = await api.listUploadParts(item.uploadId);
       if (partsInfo.parts.length != extended.totalParts) {
         throw const AppException(
@@ -34,70 +39,75 @@ extension FileBrowserUploadRuntime on FileBrowserController {
           message: '上传分片明细不完整，无法续传',
         );
       }
-      final verifiedParts = <int>{};
-      var uploadedBytes = 0;
-      for (final part in partsInfo.parts) {
-        if (part.status.toUpperCase() != 'COMPLETED' || part.sizeBytes <= 0) {
-          continue;
-        }
-        final start = (part.partNumber - 1) * extended.partSizeBytes;
-        final end = math.min(start + part.sizeBytes, extended.sizeBytes);
-        if (end - start != part.sizeBytes) {
-          continue;
-        }
-        final eTag = part.eTag?.trim().replaceAll('"', '').toLowerCase();
-        if (eTag == null || !RegExp(r'^[0-9a-f]{32}$').hasMatch(eTag)) {
-          // 非 MD5 ETag（或缺少 ETag）无法证明本地分片一致，宁可重传。
-          continue;
-        }
-        try {
-          final digestHex = await computeUploadPartMd5(file, start, end);
-          if (digestHex == eTag) {
-            verifiedParts.add(part.partNumber);
-            uploadedBytes += part.sizeBytes;
-          }
-        } on Object {
-          // 读取失败（文件被移动/权限变化）按未校验处理，后续重新上传该分片。
-        }
+      sessionParts = partsInfo.parts;
+    } on Object catch (error) {
+      _recordActionError(FileOperation.resumeUpload, error);
+      rethrow;
+    }
+    final verifiedParts = <int>{};
+    var uploadedBytes = 0;
+    for (final part in sessionParts) {
+      if (part.status.toUpperCase() != 'COMPLETED' || part.sizeBytes <= 0) {
+        continue;
       }
-      final session = FileUploadSession(
-        id: extended.id,
-        uploadId: item.uploadId,
-        parentId: extended.parentId,
-        fileName: extended.fileName,
-        sizeBytes: extended.sizeBytes,
-        partSizeBytes: extended.partSizeBytes,
-        totalParts: extended.totalParts,
-        mimeType: extended.mimeType,
-        status: extended.status,
-        uploadUrl: extended.uploadUrl,
-        uploadUrlExpiresAt: extended.uploadUrlExpiresAt,
-        parts: partsInfo.parts,
-        expiresAt: extended.expiresAt,
-      );
-      final taskId = 'rebound-${item.uploadId}';
-      final task = FileUploadClientTask(
-        id: taskId,
-        fileName: extended.fileName,
-        sizeBytes: extended.sizeBytes,
-        uploadedBytes: uploadedBytes.clamp(0, extended.sizeBytes),
-        status: 'UPLOADING',
-        messageCode: FileUploadTaskMessageCode.resuming,
-        uploadId: item.uploadId,
-      );
-      final runtime = _UploadRuntime(file: file, session: session);
-      runtime.completedPartNumbers.addAll(verifiedParts);
-      _uploadRuntimes[taskId] = runtime;
-      _upsertLocalUploadTask(task);
+      final start = (part.partNumber - 1) * extended.partSizeBytes;
+      final end = math.min(start + part.sizeBytes, extended.sizeBytes);
+      if (end - start != part.sizeBytes) {
+        continue;
+      }
+      final eTag = part.eTag?.trim().replaceAll('"', '').toLowerCase();
+      if (eTag == null || !RegExp(r'^[0-9a-f]{32}$').hasMatch(eTag)) {
+        // 非 MD5 ETag（或缺少 ETag）无法证明本地分片一致，宁可重传。
+        continue;
+      }
       try {
-        await _runUploadRuntime(taskId);
-        if (_findLocalUploadTask(taskId)?.status.toUpperCase() == 'COMPLETED') {
-          await _refreshAfterLocalUploadSettled();
+        final digestHex = await computeUploadPartMd5(file, start, end);
+        if (digestHex == eTag) {
+          verifiedParts.add(part.partNumber);
+          uploadedBytes += part.sizeBytes;
         }
-      } catch (error) {
-        _settleUploadRuntimeFailure(taskId, runtime, error);
+      } on Object {
+        // 读取失败（文件被移动/权限变化）按未校验处理，后续重新上传该分片。
       }
-    });
+    }
+    final session = FileUploadSession(
+      id: extended.id,
+      uploadId: item.uploadId,
+      parentId: extended.parentId,
+      fileName: extended.fileName,
+      sizeBytes: extended.sizeBytes,
+      partSizeBytes: extended.partSizeBytes,
+      totalParts: extended.totalParts,
+      mimeType: extended.mimeType,
+      status: extended.status,
+      uploadUrl: extended.uploadUrl,
+      uploadUrlExpiresAt: extended.uploadUrlExpiresAt,
+      parts: sessionParts,
+      expiresAt: extended.expiresAt,
+    );
+    final taskId = 'rebound-${item.uploadId}';
+    final task = FileUploadClientTask(
+      id: taskId,
+      fileName: extended.fileName,
+      sizeBytes: extended.sizeBytes,
+      uploadedBytes: uploadedBytes.clamp(0, extended.sizeBytes),
+      status: 'UPLOADING',
+      messageCode: FileUploadTaskMessageCode.resuming,
+      uploadId: item.uploadId,
+    );
+    final runtime = _UploadRuntime(file: file, session: session);
+    runtime.completedPartNumbers.addAll(verifiedParts);
+    _uploadRuntimes[taskId] = runtime;
+    _upsertLocalUploadTask(task);
+    // 不占用全局 isBusy（避免屏蔽暂停/取消按钮并导致文件列表闪白），与 uploadFiles 并发语义对齐。
+    try {
+      await _runUploadRuntime(taskId);
+      if (_findLocalUploadTask(taskId)?.status.toUpperCase() == 'COMPLETED') {
+        await _refreshAfterLocalUploadSettled();
+      }
+    } catch (error) {
+      _settleUploadRuntimeFailure(taskId, runtime, error);
+    }
   }
 
   /// [target] 让不在当前目录发起的入口（例如按原会话位置重新提交）指定落点；
@@ -1015,64 +1025,63 @@ extension FileBrowserUploadActions on FileBrowserController {
   }
 
   Future<void> resumeLocalUploadTask(String taskId) async {
-    await _runAction(FileOperation.resumeUpload, () async {
-      final task = _findLocalUploadTask(taskId);
-      if (task == null || _cancelledLocalTaskIds.contains(taskId)) {
-        return;
-      }
-      _prePausedLocalTaskIds.remove(taskId);
-      final runtime = _uploadRuntimes[taskId];
-      final ticket = _resumeTickets[taskId];
-      if (runtime == null) {
-        if (ticket == null) {
-          // Worker 尚未轮转到该文件：先恢复排队态，轮到时自然会开始上传。
-          _upsertLocalUploadTask(
-            task.copyWith(
-              status: 'UPLOADING',
-              messageCode: FileUploadTaskMessageCode.resuming,
-            ),
-          );
-          return;
-        }
+    clearActionError();
+    final task = _findLocalUploadTask(taskId);
+    if (task == null || _cancelledLocalTaskIds.contains(taskId)) {
+      return;
+    }
+    _prePausedLocalTaskIds.remove(taskId);
+    final runtime = _uploadRuntimes[taskId];
+    final ticket = _resumeTickets[taskId];
+    if (runtime == null) {
+      if (ticket == null) {
+        // Worker 尚未轮转到该文件：先恢复排队态，轮到时自然会开始上传。
         _upsertLocalUploadTask(
           task.copyWith(
             status: 'UPLOADING',
             messageCode: FileUploadTaskMessageCode.resuming,
           ),
         );
-        final result = await _uploadSingleFile(
-          ticket.file,
-          taskId: taskId,
-          fileName: ticket.fileName,
-          sizeBytes: ticket.sizeBytes,
-          mimeType: ticket.mimeType,
-          asVersionOfFileId: ticket.asVersionOfFileId,
-          target: ticket.target,
-        );
-        if (result == _UploadFileResult.completed) {
-          await _refreshAfterLocalUploadSettled();
-        }
         return;
       }
-      if (runtime.removed || runtime.running || runtime.completed) {
-        return;
-      }
-      runtime.pauseRequested = false;
       _upsertLocalUploadTask(
         task.copyWith(
           status: 'UPLOADING',
           messageCode: FileUploadTaskMessageCode.resuming,
         ),
       );
-      try {
-        await _runUploadRuntime(taskId);
-        if (_findLocalUploadTask(taskId)?.status.toUpperCase() == 'COMPLETED') {
-          await _refreshAfterLocalUploadSettled();
-        }
-      } catch (error) {
-        _settleUploadRuntimeFailure(taskId, runtime, error);
+      final result = await _uploadSingleFile(
+        ticket.file,
+        taskId: taskId,
+        fileName: ticket.fileName,
+        sizeBytes: ticket.sizeBytes,
+        mimeType: ticket.mimeType,
+        asVersionOfFileId: ticket.asVersionOfFileId,
+        target: ticket.target,
+      );
+      if (result == _UploadFileResult.completed) {
+        await _refreshAfterLocalUploadSettled();
       }
-    });
+      return;
+    }
+    if (runtime.removed || runtime.running || runtime.completed) {
+      return;
+    }
+    runtime.pauseRequested = false;
+    _upsertLocalUploadTask(
+      task.copyWith(
+        status: 'UPLOADING',
+        messageCode: FileUploadTaskMessageCode.resuming,
+      ),
+    );
+    try {
+      await _runUploadRuntime(taskId);
+      if (_findLocalUploadTask(taskId)?.status.toUpperCase() == 'COMPLETED') {
+        await _refreshAfterLocalUploadSettled();
+      }
+    } catch (error) {
+      _settleUploadRuntimeFailure(taskId, runtime, error);
+    }
   }
 
   Future<void> removeLocalUploadTask(String taskId) async {

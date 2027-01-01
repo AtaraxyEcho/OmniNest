@@ -69,10 +69,10 @@ class FileDownloadContentService {
             throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "文件夹不能直接下载");
         }
         // 受控在线预览（openReadableFileContent）只需要浏览权限；签发原始文件下载地址
-        // 还必须具备共享空间的 CAN_DOWNLOAD 或定向分享的允许下载+无密码授权，避免绕过下载限制。
+        // 还必须具备共享空间的 CAN_DOWNLOAD 或定向分享的允许下载+无密码授权，原上传者亦不得绕过共享空间停用。
         if (node.getSpaceType() == SpaceType.SHARED
-                && !node.getOwnerUserId().equals(userId)
-                && !sharedSpaceService.canDownload(userId)) {
+                && !sharedSpaceService.canDownload(userId)
+                && !shareRecipientAccessService.canDownloadRecipientNode(userId, node)) {
             throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无权下载该文件");
         }
         if (node.getSpaceType() == SpaceType.PERSONAL
@@ -174,14 +174,14 @@ class FileDownloadContentService {
     private FileNode findReadableFileNode(UUID userId, UUID fileId) {
         FileNode node = fileNodeRepository.findByIdAndDeletedFalse(fileId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
-        if (node.getOwnerUserId().equals(userId)) {
-            return node;
-        }
         if (node.getSpaceType() == SpaceType.SHARED) {
             if (!sharedSpaceService.canBrowse(userId)
                     && !shareRecipientAccessService.canAccessRecipientNode(userId, node)) {
                 throw new BusinessException(ErrorCode.FORBIDDEN, "无权查看文件");
             }
+            return node;
+        }
+        if (node.getOwnerUserId().equals(userId)) {
             return node;
         }
         if (!shareRecipientAccessService.canAccessRecipientNode(userId, node)) {

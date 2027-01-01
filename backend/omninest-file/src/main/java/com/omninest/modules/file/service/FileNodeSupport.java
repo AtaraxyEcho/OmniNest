@@ -59,18 +59,15 @@ public class FileNodeSupport {
      * @return 文件节点
      */
     public FileNode findVisibleNode(UUID userId, UUID fileId) {
-        return fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(fileId, userId)
-                .orElseGet(() -> {
-                    FileNode shared = fileNodeRepository
-                            .findByIdAndSpaceTypeAndDeletedFalse(fileId, SpaceType.SHARED)
-                            .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
-                    // 与批量收藏共用同一可见性判定：空间开关与角色权限缺一不可，
-                    // 且不可用异常表达，避免 403/404 差异成为共享文件存在性探测 oracle。
-                    if (!sharedSpaceService.canBrowse(userId)) {
-                        throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在");
-                    }
-                    return shared;
-                });
+        FileNode node = fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(fileId, userId)
+                .orElseGet(() -> fileNodeRepository
+                        .findByIdAndSpaceTypeAndDeletedFalse(fileId, SpaceType.SHARED)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在")));
+        // 共享空间节点对原上传者同样执行空间启用与 CAN_BROWSE 校验，避免停用或降权后绕过。
+        if (node.getSpaceType() == SpaceType.SHARED && !sharedSpaceService.canBrowse(userId)) {
+            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在");
+        }
+        return node;
     }
 
     /**

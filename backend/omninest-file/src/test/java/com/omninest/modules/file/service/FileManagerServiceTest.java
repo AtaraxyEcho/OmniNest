@@ -673,6 +673,8 @@ class FileManagerServiceTest {
         source.setSpaceType(SpaceType.SHARED);
         when(fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(FILE_ID, OWNER_ID))
                 .thenReturn(Optional.of(source));
+        when(fileNodeSupportSharedSpace.canBrowse(OWNER_ID)).thenReturn(true);
+        when(sharedSpaceService.canDownload(OWNER_ID)).thenReturn(true);
         when(fileNodeRepository.existsBySpaceTypeAndParentIdIsNullAndNameAndDeletedFalse(
                 SpaceType.SHARED, "shared.pdf")).thenReturn(false);
         when(fileNodeRepository.save(any(FileNode.class))).thenAnswer(invocation -> {
@@ -724,6 +726,7 @@ class FileManagerServiceTest {
                 .thenReturn(Optional.of(source));
         when(fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(targetFolderId, OWNER_ID))
                 .thenReturn(Optional.of(targetFolder));
+        when(fileNodeSupportSharedSpace.canBrowse(OWNER_ID)).thenReturn(true);
         Mockito.doThrow(new BusinessException(ErrorCode.FORBIDDEN, "无权限执行此操作"))
                 .when(sharedSpaceService).requireSharedWrite(OWNER_ID);
 
@@ -745,6 +748,8 @@ class FileManagerServiceTest {
                 .thenReturn(Optional.of(source));
         when(fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(targetFolderId, OWNER_ID))
                 .thenReturn(Optional.of(targetFolder));
+        when(fileNodeSupportSharedSpace.canBrowse(OWNER_ID)).thenReturn(true);
+        when(sharedSpaceService.canDownload(OWNER_ID)).thenReturn(true);
         when(fileNodeRepository.existsBySpaceTypeAndParentIdAndNameAndDeletedFalse(
                 SpaceType.SHARED, targetFolderId, "shared.pdf")).thenReturn(false);
         when(fileNodeRepository.save(any(FileNode.class))).thenAnswer(invocation -> {

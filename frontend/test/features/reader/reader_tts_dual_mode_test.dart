@@ -990,6 +990,7 @@ class _FakeAudioClipPlayer implements ReaderTtsAudioClipPlayer {
     Uint8List bytes, {
     required String contentType,
     required VoidCallback onCompleted,
+    void Function(Object error)? onError,
   }) async {
     playedCount++;
     _currentOnCompleted = onCompleted;

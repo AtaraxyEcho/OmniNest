@@ -98,8 +98,6 @@ public class ReaderCb7ArchiveSupport {
         long totalDeclaredBytes = 0L;
         int entryCount = 0;
         ReaderExtractedMetadata comicInfo = null;
-        String pendingFirstImageName = null;
-        byte[] firstImageBytes = null;
 
         try (SevenZFile sevenZ = openSafeSevenZ(archivePath)) {
             SevenZArchiveEntry entry;
@@ -116,10 +114,7 @@ public class ReaderCb7ArchiveSupport {
                     throw new BusinessException(ErrorCode.PARAM_ERROR, "压缩包存在重复条目路径");
                 }
                 long declaredSize = Math.max(0L, entry.getSize());
-                totalDeclaredBytes += declaredSize;
-                if (totalDeclaredBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
-                    throw new BusinessException(ErrorCode.PARAM_ERROR, "压缩包解压总大小超出安全上限");
-                }
+                totalDeclaredBytes = addDeclaredBytesBounded(totalDeclaredBytes, declaredSize, sizeBytes);
 
                 String lower = name.toLowerCase(Locale.ROOT);
                 int slash = lower.lastIndexOf('/');
@@ -140,21 +135,11 @@ public class ReaderCb7ArchiveSupport {
                 if (declaredSize > MAX_PAGE_IMAGE_SIZE) {
                     throw new BusinessException(ErrorCode.PARAM_ERROR, "漫画单页图片超出大小上限");
                 }
-                if (pendingFirstImageName == null
-                        || ReaderComicArchiveParser.naturalCompare(name, pendingFirstImageName) < 0) {
-                    byte[] fullBytes = readAllBounded(sevenZ, (int) MAX_PAGE_IMAGE_SIZE);
-                    int[] dims = fullBytes.length > 24
-                            ? ComicPageAssetService.readImageDimensions(fullBytes)
-                            : new int[]{0, 0};
-                    images.add(new ImageEntry(name, Math.max(declaredSize, fullBytes.length), entryCount - 1, dims[0], dims[1]));
-                    pendingFirstImageName = name;
-                    firstImageBytes = fullBytes;
-                } else {
-                    byte[] header = new byte[IMAGE_HEADER_BYTES];
-                    int read = readBoundedHeader(sevenZ, header);
-                    int[] dims = read > 24 ? ComicPageAssetService.readImageDimensions(header) : new int[]{0, 0};
-                    images.add(new ImageEntry(name, Math.max(declaredSize, read), entryCount - 1, dims[0], dims[1]));
-                }
+                // 扫描阶段统一只读 64 KiB 头探测宽高，避免逆序 CB7 反复全量解压 20 MiB 封面触发 CPU/堆风暴。
+                byte[] header = new byte[IMAGE_HEADER_BYTES];
+                int read = readBoundedHeader(sevenZ, header);
+                int[] dims = read > 24 ? ComicPageAssetService.readImageDimensions(header) : new int[]{0, 0};
+                images.add(new ImageEntry(name, Math.max(declaredSize, read), entryCount - 1, dims[0], dims[1]));
             }
         } catch (BusinessException exception) {
             throw exception;
@@ -163,13 +148,7 @@ public class ReaderCb7ArchiveSupport {
             throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "CB7 漫画压缩包读取失败");
         }
         images.sort((a, b) -> ReaderComicArchiveParser.naturalCompare(a.name(), b.name()));
-        ReaderCoverDraft cover = null;
-        if (firstImageBytes != null && firstImageBytes.length > 0 && pendingFirstImageName != null) {
-            cover = new ReaderCoverDraft(
-                    firstImageBytes,
-                    ComicPageAssetService.detectMimeType(pendingFirstImageName),
-                    pendingFirstImageName);
-        }
+        ReaderCoverDraft cover = images.isEmpty() ? null : extractCover(archivePath, images.getFirst());
         return new Cb7ScanResult(images, comicInfo, cover);
     }
 
@@ -214,10 +193,8 @@ public class ReaderCb7ArchiveSupport {
                 if (entry.isDirectory() || entry.getName() == null) {
                     continue;
                 }
-                totalDeclaredBytes += Math.max(0L, entry.getSize());
-                if (totalDeclaredBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
-                    throw new BusinessException(ErrorCode.PARAM_ERROR, "压缩包解压总大小超出安全上限");
-                }
+                totalDeclaredBytes = addDeclaredBytesBounded(
+                        totalDeclaredBytes, Math.max(0L, entry.getSize()), Files.size(archivePath));
                 String name = normalizeSafeEntryName(entry.getName());
                 int slash = name.lastIndexOf('/');
                 String base = slash < 0 ? name : name.substring(slash + 1);
@@ -248,10 +225,8 @@ public class ReaderCb7ArchiveSupport {
                 if (entry.isDirectory() || entry.getName() == null) {
                     continue;
                 }
-                totalDeclaredBytes += Math.max(0L, entry.getSize());
-                if (totalDeclaredBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
-                    throw new BusinessException(ErrorCode.PARAM_ERROR, "压缩包解压总大小超出安全上限");
-                }
+                totalDeclaredBytes = addDeclaredBytesBounded(
+                        totalDeclaredBytes, Math.max(0L, entry.getSize()), Files.size(archivePath));
                 String current = normalizeSafeEntryName(entry.getName());
                 if (!current.equals(normalizedTarget) && !current.equalsIgnoreCase(normalizedTarget)) {
                     continue;
@@ -270,6 +245,30 @@ public class ReaderCb7ArchiveSupport {
             }
         }
         throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "CB7 漫画页面来源条目不存在");
+    }
+
+    /**
+     * 溢出安全地累计解压字节并校验压缩比上限，防止畸形 CB7 头部整数溢出或高压缩比解压炸弹。
+     */
+    private static long addDeclaredBytesBounded(long current, long entryBytes, long archiveBytes) {
+        long updated;
+        try {
+            updated = Math.addExact(current, entryBytes);
+        } catch (ArithmeticException overflow) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "压缩包解压总大小超出安全上限");
+        }
+        if (updated > MAX_TOTAL_UNCOMPRESSED_BYTES) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "压缩包解压总大小超出安全上限");
+        }
+        if (archiveBytes > 0L) {
+            long ratioBudget = archiveBytes > MAX_TOTAL_UNCOMPRESSED_BYTES / 100L
+                    ? MAX_TOTAL_UNCOMPRESSED_BYTES
+                    : Math.max(64L * 1024L * 1024L, archiveBytes * 100L);
+            if (updated > ratioBudget) {
+                throw new BusinessException(ErrorCode.PARAM_ERROR, "压缩包压缩比超出安全上限");
+            }
+        }
+        return updated;
     }
 
     private static SevenZFile openSafeSevenZ(Path archivePath) throws IOException {

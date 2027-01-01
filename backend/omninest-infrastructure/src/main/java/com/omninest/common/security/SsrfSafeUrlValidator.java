@@ -496,6 +496,10 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
             if (embeddedIpv4 != null) {
                 return isBlockedIpv4(embeddedIpv4, scope);
             }
+            // AWS EC2 IPv6 IMDS（fd00:ec2::254）：位于 ULA 段内，任何模式下都必须显式拒绝，防止 SSRF 窃取云凭证。
+            if (isAwsIpv6Imds(bytes)) {
+                return true;
+            }
             int first = bytes[0] & 0xFF;
             // 唯一本地地址 fc00::/7，含 fd00::/8，视作内网专用段
             if ((first & 0xFE) == 0xFC) {
@@ -575,6 +579,17 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
         return null;
     }
 
+    private static boolean isAwsIpv6Imds(byte[] bytes) {
+        return bytes.length == 16
+                && (bytes[0] & 0xFF) == 0xFD
+                && (bytes[1] & 0xFF) == 0x00
+                && (bytes[2] & 0xFF) == 0x0E
+                && (bytes[3] & 0xFF) == 0xC2
+                && isZeroPrefix(bytes, 4, 10)
+                && (bytes[14] & 0xFF) == 0x02
+                && (bytes[15] & 0xFF) == 0x54;
+    }
+
     private static boolean isZeroPrefix(byte[] bytes, int from, int length) {
         for (int index = from; index < from + length; index++) {
             if (bytes[index] != 0) {
@@ -606,7 +621,7 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
                 || (first == 198 && (second == 18 || second == 19))
                 || (first == 198 && second == 51 && third == 100)
                 || (first == 203 && second == 0 && third == 113)
-                // Class E 保留段（含受限广播 255.255.255.255）不属于可路由公网地址。
-                || first >= 240;
+                // 组播段（224.0.0.0/4，供 IPv6 嵌入式 IPv4 复用）与 Class E 保留段（含 255.255.255.255）均不属于可路由公网地址。
+                || first >= 224;
     }
 }

@@ -3,6 +3,7 @@ package com.omninest.common.security;
 import com.omninest.common.api.ApiResponse;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.json.JsonSupport;
+import com.omninest.common.ratelimit.RateLimitService;
 import com.omninest.common.security.OpdsTokenAuthenticator.OpdsPrincipal;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -10,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -35,11 +37,22 @@ public class OpdsBasicTokenAuthFilter extends OncePerRequestFilter {
     public static final String OPDS_READ_AUTHORITY = "OPDS_READ";
     private static final String BASIC_PREFIX = "Basic ";
     private static final String REALM_HEADER = "Basic realm=\"OmniNest OPDS\", charset=\"UTF-8\"";
+    private static final int RATE_LIMIT_MAX_ATTEMPTS = 120;
+    private static final Duration RATE_LIMIT_WINDOW = Duration.ofMinutes(1);
 
     private final ObjectProvider<OpdsTokenAuthenticator> authenticatorProvider;
+    private final ObjectProvider<RateLimitService> rateLimitServiceProvider;
 
     public OpdsBasicTokenAuthFilter(ObjectProvider<OpdsTokenAuthenticator> authenticatorProvider) {
+        this(authenticatorProvider, null);
+    }
+
+    public OpdsBasicTokenAuthFilter(
+            ObjectProvider<OpdsTokenAuthenticator> authenticatorProvider,
+            ObjectProvider<RateLimitService> rateLimitServiceProvider
+    ) {
         this.authenticatorProvider = authenticatorProvider;
+        this.rateLimitServiceProvider = rateLimitServiceProvider;
     }
 
     @Override
@@ -55,6 +68,22 @@ public class OpdsBasicTokenAuthFilter extends OncePerRequestFilter {
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.getWriter().write(JsonSupport.toJson(ApiResponse.error(ErrorCode.NOT_FOUND, "OPDS 目录服务未启用")));
             return;
+        }
+
+        // 在触达数据库校验 OPDS 令牌前按来源 IP 限流，阻断针对 Basic 认证的暴力枚举与连接池打满。
+        RateLimitService rateLimitService =
+                rateLimitServiceProvider == null ? null : rateLimitServiceProvider.getIfAvailable();
+        if (rateLimitService != null) {
+            String clientIp = request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();
+            if (!rateLimitService.tryAcquire("opds:auth:" + clientIp, RATE_LIMIT_MAX_ATTEMPTS, RATE_LIMIT_WINDOW)) {
+                SecurityContextHolder.clearContext();
+                response.setStatus(429);
+                response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                response.getWriter().write(JsonSupport.toJson(
+                        ApiResponse.error(ErrorCode.RATE_LIMITED, "OPDS 认证请求过于频繁，请稍后再试")));
+                return;
+            }
         }
 
         Optional<OpdsPrincipal> principal = extractAndVerify(request.getHeader(HttpHeaders.AUTHORIZATION), authenticator);

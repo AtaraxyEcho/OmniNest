@@ -617,6 +617,10 @@ class HybridReaderTtsEngine implements ReaderTtsEngine {
             if (_disposed || epoch != _speakEpoch) return;
             _completionHandler?.call();
           },
+          onError: (error) {
+            if (_disposed || epoch != _speakEpoch) return;
+            unawaited(_fallbackSpeak(text, epoch: epoch, error: error));
+          },
         );
       } on DioException catch (error) {
         if (CancelToken.isCancel(error) || _disposed || epoch != _speakEpoch) {

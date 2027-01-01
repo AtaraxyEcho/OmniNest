@@ -141,12 +141,15 @@ class _AdminSessionsPageState extends ConsumerState<AdminSessionsPage> {
     // 桌面统一壳：会话分区按样例画一张卡（筛选 + 行 + 翻页），
     // 工位的指标条与复选批量留给移动/平板形态。
     if (DesktopShellScope.isHosted(context)) {
-      final currentUserId =
-          ref.watch(authSessionProvider).asData?.value.user?.id;
-      final currentSessionId = _inferCurrentSessionId(
-        page.items,
-        currentUserId,
-      );
+      String? currentSessionId;
+      for (final item in page.items) {
+        if (item.current) {
+          currentSessionId = item.id;
+          break;
+        }
+      }
+      currentSessionId ??=
+          ref.watch(adminCurrentSessionIdProvider).asData?.value;
       return _DesktopSessionsPanel(
         page: page,
         embedded: widget.embedded,
@@ -172,7 +175,11 @@ class _AdminSessionsPageState extends ConsumerState<AdminSessionsPage> {
             }),
         onRetention: (value) => setState(() => _retentionDays = value),
         onCleanup: _cleanupSessions,
-        onRevokeOthers: () => _revokeAllOtherSessions(page, currentSessionId),
+        // 仅在权威确认当前会话 ID 后允许“批量注销其他会话”，防止按用户 ID 猜测误踢管理员自身。
+        onRevokeOthers:
+            currentSessionId == null
+                ? null
+                : () => _revokeAllOtherSessions(page, currentSessionId),
         onDetail: (session) => _showSessionDetail(context, session),
         onRevoke: _revokeSession,
         onPage:

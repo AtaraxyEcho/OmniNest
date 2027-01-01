@@ -336,13 +336,14 @@ class ReaderContentPreprocessor {
       _ => 'jpg',
     };
     final encoded = source.substring(commaIndex + 1);
-    // 路径必须是内容的稳定摘要：`String.hashCode` 只有 32 位且跨进程不保证一致，
-    // 预处理结果落进 SQLite 后重启就会指错图，同章两张内联图撞上同一哈希更是串图。
-    final digest = crypto.sha256.convert(utf8.encode(encoded));
-    final path = 'inline/${digest.toString().substring(0, 24)}.$extension';
     if (encoded.length > ((_maxImageBytes + 2) ~/ 3) * 4) {
-      // 超大内嵌图不抛异常：调用方把它降级为"不加载"，正文仍然可读，
-      // 且原始 data URI 不会留在待入库的 HTML 里。
+      // 超大内嵌图先按长度拦截，严禁在 UI isolate 上对无界超长 Base64 同步算 SHA-256；
+      // 仅对有界样本与长度做稳定摘要用于占位去重，正文仍可读且原始 data URI 不入库。
+      final sampleEnd = encoded.length < 4096 ? encoded.length : 4096;
+      final digest = crypto.sha256.convert(
+        utf8.encode('${encoded.length}:${encoded.substring(0, sampleEnd)}'),
+      );
+      final path = 'inline/${digest.toString().substring(0, 24)}.$extension';
       return _InlineImage(
         path: path,
         bytes: Uint8List(0),
@@ -350,17 +351,27 @@ class ReaderContentPreprocessor {
         tooLarge: true,
       );
     }
-    // 最大 20 MiB 的 base64 解码在原生平台移入 isolate；Web 前后让出事件循环。
+    // 路径必须是内容的稳定摘要：`String.hashCode` 只有 32 位且跨进程不保证一致，
+    // 预处理结果落进 SQLite 后重启就会指错图，同章两张内联图撞上同一哈希更是串图。
+    // 大载荷的 SHA-256 与 base64 解码一并移入后台 isolate，避免阻塞 UI 线程。
+    final String hashHex;
     final Uint8List bytes;
     if (kIsWeb) {
       await yieldToEventLoop();
-      bytes = base64Decode(encoded);
+      final result = _decodeAndHashInlineImageJob(encoded);
+      hashHex = result.hashHex;
+      bytes = result.bytes;
       await yieldToEventLoop();
-    } else if (encoded.length < 1024 * 1024) {
-      bytes = base64Decode(encoded);
+    } else if (encoded.length < 128 * 1024) {
+      final result = _decodeAndHashInlineImageJob(encoded);
+      hashHex = result.hashHex;
+      bytes = result.bytes;
     } else {
-      bytes = await compute(_base64DecodeJob, encoded);
+      final result = await compute(_decodeAndHashInlineImageJob, encoded);
+      hashHex = result.hashHex;
+      bytes = result.bytes;
     }
+    final path = 'inline/${hashHex.substring(0, 24)}.$extension';
     return _InlineImage(path: path, bytes: bytes, mimeType: mimeType);
   }
 
@@ -490,5 +501,10 @@ typedef EpubEntryBytesReader =
 /// isolate 中解压归档的纯函数入口。
 Archive _decodeArchiveJob(Uint8List bytes) => ZipDecoder().decodeBytes(bytes);
 
-/// isolate 中解码 base64 的纯函数入口。
-Uint8List _base64DecodeJob(String encoded) => base64Decode(encoded);
+/// isolate 中计算稳定 SHA-256 摘要并解码 base64 的纯函数入口。
+({String hashHex, Uint8List bytes}) _decodeAndHashInlineImageJob(
+  String encoded,
+) {
+  final digest = crypto.sha256.convert(utf8.encode(encoded));
+  return (hashHex: digest.toString(), bytes: base64Decode(encoded));
+}

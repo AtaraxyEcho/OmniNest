@@ -21,8 +21,8 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@ConditionalOnExpression("'${omninest.runtime.role:api}' == 'worker' || "
-        + "('${omninest.runtime.role:api}' == 'api' && "
+@ConditionalOnExpression("'${omninest.runtime.role:api}'.trim().toLowerCase() == 'worker' || "
+        + "('${omninest.runtime.role:api}'.trim().toLowerCase() == 'api' && "
         + "(${omninest.runtime.embedded-worker-enabled:false} || ${reader.comic-parser.consume-in-api:false}))")
 public class ComicParseConsumer {
 
@@ -40,8 +40,8 @@ public class ComicParseConsumer {
     @RabbitListener(queues = QueueNames.COMIC_PARSE_QUEUE)
     public void handle(ComicParseTaskEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
-        if (event == null || event.itemId() == null) {
-            log.error("收到空或缺少 itemId 的漫画解析消息，转入死信队列");
+        if (event == null || event.taskId() == null || event.itemId() == null) {
+            log.error("收到空或缺少 taskId/itemId 的漫画解析消息，转入死信队列");
             channel.basicNack(deliveryTag, false, false);
             return;
         }

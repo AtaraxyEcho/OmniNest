@@ -183,6 +183,8 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
     try {
       await _repo.revertToVersion(photoId, versionId);
       if (!ref.mounted) return;
+      ref.read(photoDetailMemoryCacheProvider).invalidate(photoId);
+      ref.invalidate(photoDetailProvider(photoId));
       await refresh();
     } on Exception catch (e) {
       if (ref.mounted) {
@@ -197,6 +199,8 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
     try {
       await _repo.revertToOriginal(photoId);
       if (!ref.mounted) return;
+      ref.read(photoDetailMemoryCacheProvider).invalidate(photoId);
+      ref.invalidate(photoDetailProvider(photoId));
       await refresh();
     } on Exception catch (e) {
       if (ref.mounted) {

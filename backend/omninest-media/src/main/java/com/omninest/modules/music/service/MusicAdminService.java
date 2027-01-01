@@ -1043,9 +1043,22 @@ public class MusicAdminService {
             track.getProviderMetadata().remove("coverDataUrl");
             return;
         }
-        if (coverDataUrl != null && !coverDataUrl.isBlank()) {
+        if (isSafeRasterCoverDataUrl(coverDataUrl)) {
             track.getProviderMetadata().put("coverDataUrl", coverDataUrl);
+        } else {
+            track.getProviderMetadata().remove("coverDataUrl");
         }
+    }
+
+    private static boolean isSafeRasterCoverDataUrl(String coverDataUrl) {
+        if (coverDataUrl == null || coverDataUrl.isBlank()) {
+            return false;
+        }
+        String lower = coverDataUrl.toLowerCase(Locale.ROOT);
+        return lower.startsWith("data:image/jpeg;base64,")
+                || lower.startsWith("data:image/png;base64,")
+                || lower.startsWith("data:image/gif;base64,")
+                || lower.startsWith("data:image/webp;base64,");
     }
 
     /**

@@ -84,4 +84,27 @@ class ClamAvRuntimeConfigTest {
 
         assertThat(config.timeout()).isEqualTo(Duration.ofSeconds(30));
     }
+
+    @Test
+    void doesNotShadowDeploymentEnvVarsWithUntouchedV002CatalogDefaultsAndPopulatesCache() {
+        ConfigValueProvider provider = Mockito.mock(ConfigValueProvider.class);
+        RuntimeConfigCache cache = Mockito.mock(RuntimeConfigCache.class);
+        ClamAvProperties properties = new ClamAvProperties();
+        properties.setEnabled(true);
+        properties.setHost("clamav");
+        Mockito.when(cache.get(Mockito.anyString())).thenReturn(Optional.empty());
+        Mockito.when(provider.findByKey("clamav.enabled")).thenReturn(Optional.of("false"));
+        Mockito.when(provider.findByKey("clamav.host")).thenReturn(Optional.of("localhost"));
+        Mockito.when(provider.isSensitive(Mockito.anyString())).thenReturn(false);
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("OMNINEST_CLAMAV_ENABLED", "true")
+                .withProperty("OMNINEST_CLAMAV_HOST", "clamav");
+        LegacyDeploymentConfigResolver resolver = new LegacyDeploymentConfigResolver(provider, cache, env);
+        ClamAvRuntimeConfig config = new ClamAvRuntimeConfig(properties, resolver, provider, cache);
+
+        assertThat(config.isEnabled()).isTrue();
+        assertThat(config.host()).isEqualTo("clamav");
+        Mockito.verify(cache).put("clamav.enabled", "false");
+        Mockito.verify(cache).put("clamav.host", "localhost");
+    }
 }

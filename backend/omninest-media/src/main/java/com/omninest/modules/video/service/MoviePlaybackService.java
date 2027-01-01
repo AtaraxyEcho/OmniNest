@@ -594,14 +594,9 @@ public class MoviePlaybackService {
             UUID subtitleId,
             OutputStreamOpener outOpener
     ) throws IOException {
-        MediaContentAccessService.TokenVideoAccess access =
-                mediaContentAccessService.requireTokenVideoAccess(token, videoItemId);
-        MediaSubtitleTrack track = subtitleTrackRepository.findById(subtitleId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "字幕轨道不存在"));
-        if (!access.item().getId().equals(track.getVideoItemId())) {
-            throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "字幕轨道不属于当前视频");
-        }
-        writeSubtitleContent(access.requesterUserId(), subtitleId, outOpener);
+        MediaPlaybackTokenService.MediaGrant grant =
+                requireSubtitleTrackByToken(token, videoItemId, subtitleId);
+        writeSubtitleContent(grant.requesterUserId(), subtitleId, outOpener);
     }
 
     /**

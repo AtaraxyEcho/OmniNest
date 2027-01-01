@@ -68,15 +68,16 @@ case "$identifier_type" in
         ;;
 esac
 
+# 与 nginx/render-config.sh 对齐：首尾必须为字母或数字，禁止前导 '-' 与 '..' 目录穿越/参数注入。
 case "$public_host" in
-    ''|.*|*.|*[!A-Za-z0-9.-]*)
+    ''|.*|*.|-*|*-|*..*|*[!A-Za-z0-9.-]*)
         echo "OMNINEST_PUBLIC_HOST 必须是有效域名或 IPv4 地址" >&2
         exit 1
         ;;
 esac
 case "$certificate_name" in
-    ''|*[!A-Za-z0-9._-]*)
-        echo "CERTBOT_CERT_NAME 包含非法字符" >&2
+    ''|.*|-*|*..*|*[!A-Za-z0-9._-]*)
+        echo "CERTBOT_CERT_NAME 包含非法字符或路径穿越序列" >&2
         exit 1
         ;;
 esac

@@ -177,6 +177,7 @@ public final class OutboundEndpointRules {
         return GENERIC_METADATA_HOST.equals(host)
                 || GOOGLE_METADATA_HOST.equals(host)
                 || host.endsWith("." + GOOGLE_METADATA_HOST)
-                || "169.254.169.254".equals(host);
+                || "169.254.169.254".equals(host)
+                || "fd00:ec2::254".equals(host);
     }
 }

@@ -10,6 +10,7 @@ import com.omninest.common.messaging.QueueNames;
 import com.omninest.common.security.CredentialCipher;
 import com.omninest.common.security.CurrentUser;
 import com.omninest.common.security.CurrentUserContext;
+import com.omninest.common.security.FreshAdminActorVerifier;
 import com.omninest.common.security.Permissions;
 import com.omninest.common.security.Roles;
 import com.omninest.modules.configcenter.domain.ConfigDefinition;
@@ -32,8 +33,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -46,7 +47,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ConfigCenterService implements RuntimeConfigCommand {
     private static final int DEFAULT_HISTORY_LIMIT = 100;
     private static final String SENSITIVE_MASK = "******";
@@ -59,6 +59,49 @@ public class ConfigCenterService implements RuntimeConfigCommand {
     private final CurrentUserContext currentUserContext;
     private final RuntimeConfigCache runtimeConfigCache;
     private final AdminAuditRecorder adminAuditRecorder;
+    private final FreshAdminActorVerifier freshAdminActorVerifier;
+
+    @Autowired
+    public ConfigCenterService(
+            ConfigEntryRepository configEntryRepository,
+            ConfigHistoryRepository configHistoryRepository,
+            DomainEventPublisher publisher,
+            CredentialCipher credentialCipher,
+            CurrentUserContext currentUserContext,
+            RuntimeConfigCache runtimeConfigCache,
+            AdminAuditRecorder adminAuditRecorder,
+            FreshAdminActorVerifier freshAdminActorVerifier
+    ) {
+        this.configEntryRepository = configEntryRepository;
+        this.configHistoryRepository = configHistoryRepository;
+        this.publisher = publisher;
+        this.credentialCipher = credentialCipher;
+        this.currentUserContext = currentUserContext;
+        this.runtimeConfigCache = runtimeConfigCache;
+        this.adminAuditRecorder = adminAuditRecorder;
+        this.freshAdminActorVerifier = freshAdminActorVerifier;
+    }
+
+    ConfigCenterService(
+            ConfigEntryRepository configEntryRepository,
+            ConfigHistoryRepository configHistoryRepository,
+            DomainEventPublisher publisher,
+            CredentialCipher credentialCipher,
+            CurrentUserContext currentUserContext,
+            RuntimeConfigCache runtimeConfigCache,
+            AdminAuditRecorder adminAuditRecorder
+    ) {
+        this(
+                configEntryRepository,
+                configHistoryRepository,
+                publisher,
+                credentialCipher,
+                currentUserContext,
+                runtimeConfigCache,
+                adminAuditRecorder,
+                null
+        );
+    }
 
     /**
      * 在 API 角色启动阶段同步配置目录及兼容数据。
@@ -327,6 +370,17 @@ public class ConfigCenterService implements RuntimeConfigCommand {
         if (definition.superAdminOnly()
                 && (currentUser.roles() == null || !currentUser.roles().contains(Roles.SUPER_ADMIN))) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "该配置仅允许超级管理员修改");
+        }
+        // JWT 内的角色与权限声明签发后不可变，写操作须以数据库最新绑定为准，防止已降权账号继续修改敏感配置。
+        if (freshAdminActorVerifier != null && currentUser.userId() != null) {
+            if (definition.superAdminOnly()) {
+                freshAdminActorVerifier.requireFreshSuperAdmin(currentUser.userId());
+            } else {
+                freshAdminActorVerifier.requireFreshAdminActor(
+                        currentUser.userId(),
+                        Permissions.SYSTEM_CONFIG_MANAGE
+                );
+            }
         }
     }
 

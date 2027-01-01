@@ -724,3 +724,132 @@ class MediaImportService {
     }
   }
 }
+
+/// 紧凑端单批媒体导入的展示无关状态快照。
+class MediaImportBatchProgress {
+  const MediaImportBatchProgress({
+    this.currentFile = '',
+    this.progress = 0,
+    this.error,
+    this.cancelled = false,
+    this.completedResult,
+  });
+
+  final String currentFile;
+  final double progress;
+  final String? error;
+  final bool cancelled;
+  final MediaImportBatchResult? completedResult;
+}
+
+/// 紧凑端媒体导入应用层执行器：将目录准备、批量上传、取消与失败收敛从 Widget State 抽离到应用层。
+class MediaImportBatchRunner extends ValueNotifier<MediaImportBatchProgress> {
+  MediaImportBatchRunner({
+    required MediaImportService importService,
+    required List<XFile> files,
+    required String subsystemDirectory,
+    required String spaceType,
+    required bool reuseExistingFiles,
+    required String Function(MediaImportBatchResult) formatFailures,
+    required String Function(Object) formatError,
+    required String emptyDirectoryError,
+  }) : _importService = importService,
+       _files = files,
+       _subsystemDirectory = subsystemDirectory,
+       _spaceType = spaceType,
+       _reuseExistingFiles = reuseExistingFiles,
+       _formatFailures = formatFailures,
+       _formatError = formatError,
+       _emptyDirectoryError = emptyDirectoryError,
+       super(const MediaImportBatchProgress());
+
+  final MediaImportService _importService;
+  final List<XFile> _files;
+  final String _subsystemDirectory;
+  final String _spaceType;
+  final bool _reuseExistingFiles;
+  final String Function(MediaImportBatchResult) _formatFailures;
+  final String Function(Object) _formatError;
+  final String _emptyDirectoryError;
+  MediaImportCancellationToken _cancellationToken =
+      MediaImportCancellationToken();
+  bool _started = false;
+  bool _disposed = false;
+
+  void reset() {
+    if (_disposed) return;
+    if (_cancellationToken.isCancelled) {
+      _cancellationToken = MediaImportCancellationToken();
+    }
+    _started = false;
+    _publish(const MediaImportBatchProgress());
+  }
+
+  Future<MediaImportBatchResult?> start() async {
+    if (_started || _disposed) return null;
+    _started = true;
+    try {
+      final parentId = await _importService.ensureDefaultDirectory(
+        directoryName: _subsystemDirectory,
+        spaceType: _spaceType,
+      );
+      if (_disposed) return null;
+      _cancellationToken.throwIfCancelled();
+      if (parentId == null) {
+        _publish(MediaImportBatchProgress(error: _emptyDirectoryError));
+        return null;
+      }
+      final batchResult = await _importService.importFilesDetailed(
+        files: _files,
+        parentId: parentId,
+        spaceType: _spaceType,
+        reuseExistingFiles: _reuseExistingFiles,
+        cancellationToken: _cancellationToken,
+        onProgress: (fileName, uploaded, total) {
+          _publish(
+            MediaImportBatchProgress(
+              currentFile: fileName,
+              progress: total > 0 ? uploaded / total : 0,
+            ),
+          );
+        },
+      );
+      if (_disposed) return null;
+      if (batchResult.imported.isEmpty) {
+        _publish(MediaImportBatchProgress(error: _formatFailures(batchResult)));
+        return null;
+      }
+      _publish(
+        MediaImportBatchProgress(
+          currentFile: value.currentFile,
+          progress: 1,
+          completedResult: batchResult,
+        ),
+      );
+      return batchResult;
+    } on MediaImportCancelledException {
+      _publish(const MediaImportBatchProgress(cancelled: true));
+      return null;
+    } on Object catch (error) {
+      _publish(MediaImportBatchProgress(error: _formatError(error)));
+      return null;
+    }
+  }
+
+  void cancel() {
+    _cancellationToken.cancel();
+  }
+
+  void _publish(MediaImportBatchProgress next) {
+    if (!_disposed) {
+      value = next;
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _cancellationToken.cancel();
+    super.dispose();
+  }
+}

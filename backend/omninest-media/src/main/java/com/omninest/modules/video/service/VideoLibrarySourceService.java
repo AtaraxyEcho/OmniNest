@@ -46,18 +46,19 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 影视库本地来源配置与发现任务编排服务。
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class VideoLibrarySourceService {
     private static final String DISCOVERY_TASK_TYPE = "LOCAL_VIDEO_LIBRARY_DISCOVERY";
     private static final List<String> ACTIVE_RUN_STATUSES = List.of("QUEUED", "DISCOVERING", "APPLYING");
@@ -92,6 +93,119 @@ public class VideoLibrarySourceService {
     private final MediaSyncEventService syncEventService;
     private final LocalMediaLibraryClassifier classifier;
     private final ReadThroughCache readThroughCache;
+    private final TransactionTemplate transactionTemplate;
+
+    @Autowired
+    public VideoLibrarySourceService(
+            VideoLibrarySourceRepository sourceRepository,
+            MediaScanRunRepository runRepository,
+            MediaScanBatchRepository batchRepository,
+            MediaScanCandidateRepository candidateRepository,
+            MediaVideoItemRepository videoItemRepository,
+            StorageLocationService storageLocationService,
+            StorageDirectoryService storageDirectoryService,
+            TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService,
+            MediaLibraryDiscoveryExecutor discoveryExecutor,
+            MediaLibraryAccessService accessService,
+            MediaLibraryReviewService reviewService,
+            MediaSyncEventService syncEventService,
+            LocalMediaLibraryClassifier classifier,
+            ReadThroughCache readThroughCache,
+            PlatformTransactionManager transactionManager
+    ) {
+        this(
+                sourceRepository,
+                runRepository,
+                batchRepository,
+                candidateRepository,
+                videoItemRepository,
+                storageLocationService,
+                storageDirectoryService,
+                taskRecordService,
+                taskDispatchService,
+                discoveryExecutor,
+                accessService,
+                reviewService,
+                syncEventService,
+                classifier,
+                readThroughCache,
+                transactionManager == null ? null : new TransactionTemplate(transactionManager)
+        );
+    }
+
+    VideoLibrarySourceService(
+            VideoLibrarySourceRepository sourceRepository,
+            MediaScanRunRepository runRepository,
+            MediaScanBatchRepository batchRepository,
+            MediaScanCandidateRepository candidateRepository,
+            MediaVideoItemRepository videoItemRepository,
+            StorageLocationService storageLocationService,
+            StorageDirectoryService storageDirectoryService,
+            TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService,
+            MediaLibraryDiscoveryExecutor discoveryExecutor,
+            MediaLibraryAccessService accessService,
+            MediaLibraryReviewService reviewService,
+            MediaSyncEventService syncEventService,
+            LocalMediaLibraryClassifier classifier,
+            ReadThroughCache readThroughCache
+    ) {
+        this(
+                sourceRepository,
+                runRepository,
+                batchRepository,
+                candidateRepository,
+                videoItemRepository,
+                storageLocationService,
+                storageDirectoryService,
+                taskRecordService,
+                taskDispatchService,
+                discoveryExecutor,
+                accessService,
+                reviewService,
+                syncEventService,
+                classifier,
+                readThroughCache,
+                (TransactionTemplate) null
+        );
+    }
+
+    private VideoLibrarySourceService(
+            VideoLibrarySourceRepository sourceRepository,
+            MediaScanRunRepository runRepository,
+            MediaScanBatchRepository batchRepository,
+            MediaScanCandidateRepository candidateRepository,
+            MediaVideoItemRepository videoItemRepository,
+            StorageLocationService storageLocationService,
+            StorageDirectoryService storageDirectoryService,
+            TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService,
+            MediaLibraryDiscoveryExecutor discoveryExecutor,
+            MediaLibraryAccessService accessService,
+            MediaLibraryReviewService reviewService,
+            MediaSyncEventService syncEventService,
+            LocalMediaLibraryClassifier classifier,
+            ReadThroughCache readThroughCache,
+            TransactionTemplate transactionTemplate
+    ) {
+        this.sourceRepository = sourceRepository;
+        this.runRepository = runRepository;
+        this.batchRepository = batchRepository;
+        this.candidateRepository = candidateRepository;
+        this.videoItemRepository = videoItemRepository;
+        this.storageLocationService = storageLocationService;
+        this.storageDirectoryService = storageDirectoryService;
+        this.taskRecordService = taskRecordService;
+        this.taskDispatchService = taskDispatchService;
+        this.discoveryExecutor = discoveryExecutor;
+        this.accessService = accessService;
+        this.reviewService = reviewService;
+        this.syncEventService = syncEventService;
+        this.classifier = classifier;
+        this.readThroughCache = readThroughCache;
+        this.transactionTemplate = transactionTemplate;
+    }
 
     /** 查询用户影视库来源。 */
     @Transactional(readOnly = true)
@@ -460,7 +574,12 @@ public class VideoLibrarySourceService {
         for (UUID ownerId : touchedOwners) {
             VideoDashboardCacheInvalidator.invalidateAfterCommit(readThroughCache, ownerId);
         }
-        recordSourceEvent(operatorUserId, sourceId);
+        // reclassify 刻意不加外层事务（逐条 classify 走 REQUIRES_NEW），因此必须用短事务承载 MANDATORY 同步事件写入。
+        if (transactionTemplate != null) {
+            transactionTemplate.executeWithoutResult(status -> recordSourceEvent(operatorUserId, sourceId));
+        } else {
+            recordSourceEvent(operatorUserId, sourceId);
+        }
         log.info("影视库来源重归类完成: sourceId={}, libraryType={}, processed={}, updated={}, unmatched={}",
                 sourceId, source.getLibraryType(), processedCount, updatedCount, unmatchedCount);
         return new ReclassifyVideoLibrarySourceDto(toDto(source), processedCount, updatedCount, unmatchedCount);

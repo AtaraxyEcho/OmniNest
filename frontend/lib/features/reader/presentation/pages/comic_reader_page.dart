@@ -76,8 +76,12 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage> {
     });
   }
 
+  ComicManifest? _pendingManifest;
+
   Future<void> _loadManifest(ComicManifest manifest) async {
     if (_requestInFlight) {
+      // 在途加载期间若收到最新终态（如 READY），暂存并在本轮结束后继续消费，避免永远卡在解析等待页。
+      _pendingManifest = manifest;
       return;
     }
     _requestInFlight = true;
@@ -157,6 +161,11 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage> {
       });
     } finally {
       _requestInFlight = false;
+      final next = _pendingManifest;
+      _pendingManifest = null;
+      if (next != null && mounted) {
+        unawaited(_loadManifest(next));
+      }
     }
   }
 

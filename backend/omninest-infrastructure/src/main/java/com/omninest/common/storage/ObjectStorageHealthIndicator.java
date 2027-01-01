@@ -24,11 +24,18 @@ public class ObjectStorageHealthIndicator implements HealthIndicator {
     @Override
     public Health health() {
         try {
-            ObjectStorageKey probe = new ObjectStorageKey(
-                    objectStorageBuckets.userFiles(), "_health/probe");
+            String bucket = objectStorageBuckets.userFiles();
+            // HeadObject 对桶缺失和对象缺失都返回 404，必须先确认存储桶本身存在再探活。
+            if (!objectStorageClient.bucketExists(bucket)) {
+                return Health.down()
+                        .withDetail("bucket", bucket)
+                        .withDetail("reason", "bucket_missing")
+                        .build();
+            }
+            ObjectStorageKey probe = new ObjectStorageKey(bucket, "_health/probe");
             objectStorageClient.objectExists(probe);
             return Health.up()
-                    .withDetail("bucket", objectStorageBuckets.userFiles())
+                    .withDetail("bucket", bucket)
                     .build();
         } catch (RuntimeException exception) {
             return Health.down(exception).build();

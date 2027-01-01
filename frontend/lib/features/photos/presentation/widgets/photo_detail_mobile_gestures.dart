@@ -271,13 +271,8 @@ class PhotoDetailGestureStageState extends State<PhotoDetailGestureStage>
     final handedOverToExitFlight =
         scope != null && scope.isReverse && !scope.skipExitFlight;
 
-    // 退场飞行接管后，将手势舞台自身的下拉位移、缩放与 InteractiveViewer 矩阵归零，
-    // 由 PhotoFlightTarget 统一从快照起点平滑飞回目标瓦片，避免双重变换。
-    if (handedOverToExitFlight &&
-        _transformController.value != Matrix4.identity()) {
-      _transformController.value = Matrix4.identity();
-    }
-
+    // 退场飞行接管后直接绕过 InteractiveViewer 的缩放矩阵，由 PhotoFlightTarget 从快照平滑飞回，
+    // 严禁在 build() 中同步改写 _transformController.value（其监听器会触发 setState during build 崩溃）。
     final progress = (_dragOffset.abs() / _dragProgressExtent).clamp(0.0, 1.0);
     final gestureBgAlpha =
         handedOverToExitFlight ? 1.0 : (1.0 - progress * 0.72).clamp(0.0, 1.0);
@@ -286,12 +281,12 @@ class PhotoDetailGestureStageState extends State<PhotoDetailGestureStage>
         handedOverToExitFlight ? 1.0 : (1.0 - progress * 0.18);
 
     final content =
-        widget.zoomEnabled
+        widget.zoomEnabled && !handedOverToExitFlight
             ? InteractiveViewer(
               transformationController: _transformController,
               minScale: 1,
               maxScale: 5,
-              panEnabled: _isZoomed && !handedOverToExitFlight,
+              panEnabled: _isZoomed,
               clipBehavior: Clip.hardEdge,
               child: widget.child,
             )

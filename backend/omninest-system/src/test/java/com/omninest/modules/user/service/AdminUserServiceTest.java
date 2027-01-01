@@ -179,7 +179,7 @@ class AdminUserServiceTest {
         user.setId(userId);
         user.setUsername("bob");
         user.setPasswordHash("hash");
-        when(authUserRepository.findWithRolesById(userId)).thenReturn(Optional.of(user));
+        when(authUserRepository.findWithRolesAndPermissionsById(userId)).thenReturn(Optional.of(user));
         when(authUserRepository.save(any(AuthUser.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(authRoleRepository.findByCode("ROLE_MEDIA_OPERATOR"))
                 .thenReturn(Optional.of(role(customRoleId, "ROLE_MEDIA_OPERATOR")));
@@ -202,12 +202,7 @@ class AdminUserServiceTest {
     @Test
     void updateUserStatusRejectsDisablingSelf() {
         UUID actorId = UUID.fromString("10000000-0000-0000-0000-00000000000e");
-        givenActorAs(actorId, Roles.SUPER_ADMIN);
-        AuthUser self = new AuthUser();
-        self.setId(actorId);
-        self.setUsername("admin-self");
-        self.getRoles().add(role(UUID.randomUUID(), Roles.ADMIN));
-        when(authUserRepository.findWithRolesById(actorId)).thenReturn(Optional.of(self));
+        givenActorAs(actorId, Roles.ADMIN, permission(Permissions.SYSTEM_USER_MANAGE, "system"));
 
         assertThatThrownBy(() -> service.updateUserStatus(actorId, "DISABLED"))
                 .isInstanceOf(BusinessException.class)
@@ -217,12 +212,7 @@ class AdminUserServiceTest {
     @Test
     void updateUserRolesRejectsRemovingOwnAdminRole() {
         UUID actorId = UUID.fromString("10000000-0000-0000-0000-00000000000f");
-        givenActorAs(actorId, Roles.SUPER_ADMIN);
-        AuthUser self = new AuthUser();
-        self.setId(actorId);
-        self.setUsername("admin-self");
-        self.getRoles().add(role(UUID.randomUUID(), Roles.ADMIN));
-        when(authUserRepository.findWithRolesById(actorId)).thenReturn(Optional.of(self));
+        givenActorAs(actorId, Roles.ADMIN, permission(Permissions.SYSTEM_USER_MANAGE, "system"));
         when(authRoleRepository.findByCode("MEMBER")).thenReturn(Optional.of(role(UUID.randomUUID(), "MEMBER")));
 
         assertThatThrownBy(() -> service.updateUserRoles(actorId, Set.of("MEMBER")))
@@ -242,9 +232,9 @@ class AdminUserServiceTest {
         superAdmin.setId(superAdminId);
         superAdmin.setUsername("root");
         superAdmin.getRoles().add(role(UUID.randomUUID(), "SUPER_ADMIN"));
-        when(authUserRepository.findWithRolesById(okId)).thenReturn(Optional.of(member));
-        when(authUserRepository.findWithRolesById(missingId)).thenReturn(Optional.empty());
-        when(authUserRepository.findWithRolesById(superAdminId)).thenReturn(Optional.of(superAdmin));
+        when(authUserRepository.findWithRolesAndPermissionsById(okId)).thenReturn(Optional.of(member));
+        when(authUserRepository.findWithRolesAndPermissionsById(missingId)).thenReturn(Optional.empty());
+        when(authUserRepository.findWithRolesAndPermissionsById(superAdminId)).thenReturn(Optional.of(superAdmin));
         when(authUserRepository.save(any(AuthUser.class))).thenAnswer(invocation -> invocation.getArgument(0));
         // 操作者与目标分离：自身状态变更是另一条自锁用例，批量这里验证逐项成功/失败。
         givenActorAs(UUID.fromString("10000000-0000-0000-0000-00000000000d"), Roles.SUPER_ADMIN);
@@ -290,7 +280,7 @@ class AdminUserServiceTest {
         UUID adminId = UUID.fromString("20000000-0000-0000-0000-000000000021");
         UUID targetId = UUID.fromString("30000000-0000-0000-0000-000000000022");
         AuthUser target = user(targetId, "alice");
-        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.of(target));
+        when(authUserRepository.findWithRolesAndPermissionsById(targetId)).thenReturn(Optional.of(target));
         givenActorAs(adminId, Roles.ADMIN);
         doThrow(new BusinessException(ErrorCode.BAD_REQUEST, "密码过弱"))
                 .when(passwordPolicy).validate("alice", "weak");
@@ -310,7 +300,7 @@ class AdminUserServiceTest {
         UUID targetId = UUID.fromString("30000000-0000-0000-0000-000000000024");
         AuthUser target = user(targetId, "peer-admin");
         target.getRoles().add(role(UUID.randomUUID(), Roles.ADMIN));
-        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.of(target));
+        when(authUserRepository.findWithRolesAndPermissionsById(targetId)).thenReturn(Optional.of(target));
         givenActorAs(adminId, Roles.ADMIN);
 
         assertThatThrownBy(() -> service.resetPassword(targetId, "NewSecret123", true))
@@ -325,7 +315,7 @@ class AdminUserServiceTest {
         UUID targetId = UUID.fromString("30000000-0000-0000-0000-000000000026");
         AuthUser target = user(targetId, "alice");
         target.setPasswordChangeRequired(false);
-        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.of(target));
+        when(authUserRepository.findWithRolesAndPermissionsById(targetId)).thenReturn(Optional.of(target));
         givenActorAs(adminId, Roles.ADMIN);
         when(passwordEncoder.encode("NewSecret123")).thenReturn("encoded-new-password");
 
@@ -349,7 +339,7 @@ class AdminUserServiceTest {
         UUID targetId = UUID.fromString("30000000-0000-0000-0000-000000000028");
         AuthUser target = user(targetId, "alice");
         target.setPasswordChangeRequired(true);
-        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.of(target));
+        when(authUserRepository.findWithRolesAndPermissionsById(targetId)).thenReturn(Optional.of(target));
         givenActorAs(adminId, Roles.ADMIN);
         when(passwordEncoder.encode("NewSecret123")).thenReturn("encoded-new-password");
 
@@ -365,7 +355,7 @@ class AdminUserServiceTest {
     void resetPasswordRejectsMissingUserWithoutSideEffects() {
         UUID adminId = UUID.fromString("20000000-0000-0000-0000-000000000029");
         UUID targetId = UUID.fromString("30000000-0000-0000-0000-00000000002a");
-        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.empty());
+        when(authUserRepository.findWithRolesAndPermissionsById(targetId)).thenReturn(Optional.empty());
         givenActorAs(adminId, Roles.ADMIN);
 
         assertThatThrownBy(() -> service.resetPassword(targetId, "NewSecret123", true))
@@ -382,7 +372,7 @@ class AdminUserServiceTest {
         AuthUser target = new AuthUser();
         target.setId(targetId);
         target.setUsername("alice");
-        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.of(target));
+        when(authUserRepository.findWithRolesAndPermissionsById(targetId)).thenReturn(Optional.of(target));
         givenActorAs(adminId, Roles.ADMIN);
 
         service.resetTwoFactor(targetId);
@@ -402,7 +392,7 @@ class AdminUserServiceTest {
         target.setId(superAdminId);
         target.setUsername("root");
         target.getRoles().add(superAdminRole);
-        when(authUserRepository.findWithRolesById(superAdminId)).thenReturn(Optional.of(target));
+        when(authUserRepository.findWithRolesAndPermissionsById(superAdminId)).thenReturn(Optional.of(target));
         givenActorAs(superAdminId, Roles.SUPER_ADMIN);
 
         service.resetTwoFactor(superAdminId);
@@ -414,7 +404,7 @@ class AdminUserServiceTest {
     void resetTwoFactorRejectsMissingUserWithoutSideEffects() {
         UUID missingId = UUID.fromString("50000000-0000-0000-0000-000000000005");
         givenActorAs(UUID.fromString("20000000-0000-0000-0000-000000000009"), Roles.ADMIN);
-        when(authUserRepository.findWithRolesById(missingId)).thenReturn(Optional.empty());
+        when(authUserRepository.findWithRolesAndPermissionsById(missingId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.resetTwoFactor(missingId))
                 .isInstanceOf(BusinessException.class)
@@ -433,7 +423,7 @@ class AdminUserServiceTest {
         peer.setId(peerId);
         peer.setUsername("peer-admin");
         peer.getRoles().add(role(UUID.randomUUID(), Roles.ADMIN));
-        when(authUserRepository.findWithRolesById(peerId)).thenReturn(Optional.of(peer));
+        when(authUserRepository.findWithRolesAndPermissionsById(peerId)).thenReturn(Optional.of(peer));
 
         assertThatThrownBy(() -> service.updateUserStatus(peerId, "DISABLED"))
                 .isInstanceOf(BusinessException.class)
@@ -450,7 +440,7 @@ class AdminUserServiceTest {
         AuthUser user = new AuthUser();
         user.setId(userId);
         user.setUsername("bob");
-        when(authUserRepository.findWithRolesById(userId)).thenReturn(Optional.of(user));
+        when(authUserRepository.findWithRolesAndPermissionsById(userId)).thenReturn(Optional.of(user));
         when(authRoleRepository.findByCode(Roles.ADMIN))
                 .thenReturn(Optional.of(role(UUID.randomUUID(), Roles.ADMIN)));
 
@@ -471,7 +461,7 @@ class AdminUserServiceTest {
         AuthUser user = new AuthUser();
         user.setId(userId);
         user.setUsername("bob");
-        when(authUserRepository.findWithRolesById(userId)).thenReturn(Optional.of(user));
+        when(authUserRepository.findWithRolesAndPermissionsById(userId)).thenReturn(Optional.of(user));
         when(authRoleRepository.findByCode("ROLE_AUDITOR"))
                 .thenReturn(Optional.of(role(roleId, "ROLE_AUDITOR")));
         when(authRoleRepository.findPermissionCodesByRoleIds(any()))
@@ -489,7 +479,7 @@ class AdminUserServiceTest {
         givenActorAs(adminId, Roles.ADMIN);
         AuthUser target = user(targetId, "alice");
         target.setPasswordChangeRequired(true);
-        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.of(target));
+        when(authUserRepository.findWithRolesAndPermissionsById(targetId)).thenReturn(Optional.of(target));
         when(currentUserService.updateProfileByAdmin(targetId, null, null)).thenReturn(null);
 
         service.updateUserProfile(targetId, null, null, false);

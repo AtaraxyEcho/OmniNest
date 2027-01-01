@@ -41,6 +41,16 @@ class RuntimeRoleResolverTest {
     }
 
     @Test
+    void cliArgumentOverridesSystemPropertyAndEnvironment() throws IOException {
+        Path dotenv = writeDotenv("OMNINEST_ROLE=scheduler");
+
+        assertThat(RuntimeRoleResolver.resolve("worker", "api", "scheduler", dotenv))
+                .isEqualTo(RuntimeRole.WORKER);
+        assertThat(RuntimeRoleResolver.resolve(new String[]{"--omninest.runtime.role=scheduler"}))
+                .isEqualTo(RuntimeRole.SCHEDULER);
+    }
+
+    @Test
     void missingValuesDefaultToApi() {
         assertThat(RuntimeRoleResolver.resolve(null, null, Path.of("missing.env")))
                 .isEqualTo(RuntimeRole.API);

@@ -132,8 +132,8 @@ class WebMediaSessionBinderImpl {
       if (bytes == null || bytes.isEmpty) {
         return;
       }
-      // 字节到位可能已经切歌：只有仍是最新一次同步时才回写 artwork。
-      if (generation != _metadataGeneration) {
+      // 字节到位可能已经切歌或登出释放：仅在仍存活且仍是最新一代时才回写 artwork 与创建 Blob URL。
+      if (_disposed || generation != _metadataGeneration) {
         return;
       }
       final mime = _coverMimeTypeForBytes(bytes);
@@ -209,11 +209,18 @@ class WebMediaSessionBinderImpl {
     }
   }
 
+  bool _disposed = false;
+
   /// 解除浏览器媒体会话绑定：命令回调、元数据与封面 object URL 全部释放。
   ///
   /// Binder 是进程级单例，若只由新会话覆盖注册，旧命令闭包会一直挂在
   /// navigator.mediaSession 上，且最后一张封面的 blob URL 永不 revoke。
   void dispose() {
+    _disposed = true;
+    _metadataGeneration++;
+    _lastTitle = null;
+    _lastArtist = null;
+    _lastAlbum = null;
     final session = web.window.navigator.mediaSession;
     for (final action in const <String>[
       'play',

@@ -81,7 +81,8 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
     }
     final value = _draft[entry.key]!;
     if (_isSensitiveConfigEntry(entry)) {
-      return value.isEmpty ? entry.sensitiveConfigured : true;
+      // 敏感项在列表响应中不回传明文，留空表示“保持现有密钥不变”，避免误清空已配置凭据。
+      return value.isNotEmpty;
     }
     return value != entry.value;
   }
@@ -491,7 +492,8 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
   void _stageDefaults(List<AdminConfigEntry> entries) {
     setState(() {
       for (final entry in entries) {
-        if (entry.editable) {
+        // 恢复默认不得把已配置的敏感密钥批量置空，防止无回滚地抹除 SMTP/天气/刮削/TTS 凭据。
+        if (entry.editable && !_isSensitiveConfigEntry(entry)) {
           _draft[entry.key] = entry.defaultValue;
         }
       }
@@ -721,22 +723,33 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
               skin: skin,
               entry: entry,
               value: value,
-              onChanged: (next) => setState(() => _draft[entry.key] = next),
+              onChanged: (next) {
+                setState(() {
+                  if (_isSensitiveConfigEntry(entry) && next.isEmpty) {
+                    _draft.remove(entry.key);
+                  } else {
+                    _draft[entry.key] = next;
+                  }
+                });
+              },
             ),
           ),
           const SizedBox(width: 6),
           DesktopIconButton(
-            icon: canResetToDefault ? DesktopIcons.restore : DesktopIcons.undo,
+            icon:
+                (canResetToDefault && !_isSensitiveConfigEntry(entry))
+                    ? DesktopIcons.restore
+                    : DesktopIcons.undo,
             size: 32,
             iconSize: 15,
             tooltip:
-                canResetToDefault
+                (canResetToDefault && !_isSensitiveConfigEntry(entry))
                     ? l10n.desktopConfigRestoreDefaults
                     : l10n.desktopConfigResetRow,
             onPressed:
                 dirty
                     ? () => setState(() => _draft.remove(entry.key))
-                    : canResetToDefault
+                    : (canResetToDefault && !_isSensitiveConfigEntry(entry))
                     ? () =>
                         setState(() => _draft[entry.key] = entry.defaultValue)
                     : null,
@@ -760,36 +773,37 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
       return;
     }
     setState(() => _saving = true);
-    final rows = <_ConfigChange>[];
     var saved = 0;
     try {
       for (final entry in changes) {
         final next = _draft[entry.key]!;
         await actions.updateConfig(entry.key, next);
-        rows.add(
-          _ConfigChange(
-            id: _nextChangeId++,
-            key: entry.key,
-            label: _configTitle(l10n, entry),
-            from: entry.value,
-            to: next,
-            at: DateTime.now(),
-            sensitive: _isSensitiveConfigEntry(entry),
-            rollbackAvailable:
-                !_isSensitiveConfigEntry(entry) || !entry.sensitiveConfigured,
-          ),
-        );
         saved++;
+        final change = _ConfigChange(
+          id: _nextChangeId++,
+          key: entry.key,
+          label: _configTitle(l10n, entry),
+          from: entry.value,
+          to: next,
+          at: DateTime.now(),
+          sensitive: _isSensitiveConfigEntry(entry),
+          rollbackAvailable:
+              !_isSensitiveConfigEntry(entry) || !entry.sensitiveConfigured,
+        );
+        // 逐条成功即同步清理草稿并写入历史，避免批量保存中途失败导致已落库项仍滞留在待保存草稿中。
+        if (mounted) {
+          setState(() {
+            _draft.remove(entry.key);
+            _history.insert(0, change);
+            _historyPage = 0;
+          });
+        } else {
+          _draft.remove(entry.key);
+        }
       }
       if (!mounted) {
         return;
       }
-      setState(() {
-        _draft.clear();
-        _history.insertAll(0, rows.reversed);
-        _historyPage = 0;
-      });
-      ref.invalidate(adminConfigsProvider);
       showOmniFeedback(
         context,
         l10n.adminConfigSaved('$saved'),
@@ -804,6 +818,9 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
         );
       }
     } finally {
+      if (saved > 0) {
+        ref.invalidate(adminConfigsProvider);
+      }
       if (mounted) {
         setState(() => _saving = false);
       }

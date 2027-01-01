@@ -164,9 +164,10 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
   }
 
   Future<void> _submit() async {
+    if (_submitting) return;
     if (!_formKey.currentState!.validate()) return;
     final l10n = AppLocalizations.of(context);
-    final setupToken = _setupTokenController.text;
+    final setupToken = _setupTokenController.text.trim();
     final username = _usernameController.text.trim();
     final displayName = _displayNameController.text.trim();
     final email = _emailController.text.trim();
@@ -211,8 +212,9 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
         if (!mounted) return;
         await ref.read(initialSetupProvider.notifier).refresh();
       } on Object catch (error) {
-        // 超管已经创建成功：自动登录失败不能让页面继续停在初始化态
-        // （refresh 后它显示"已完成"并把错误吞掉），提示后转登录页手动登录。
+        // 超管已经创建成功：必须先刷新 initialSetupProvider 将 setupRequired 翻为 false，
+        // 否则跳 /login 会被 auth_gate 重新拦回 /setup 陷入重定向死循环。
+        await ref.read(initialSetupProvider.notifier).refresh();
         if (!mounted) return;
         showOmniFeedback(
           context,
@@ -223,12 +225,14 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
       }
     } on AppException catch (error) {
       if (!mounted) return;
-      setState(() => _errorMessage = error.message);
-      await ref.read(initialSetupProvider.notifier).refresh();
-    } catch (_) {
+      setState(() => _errorMessage = errorReason(error, l10n));
+      final code = error.code.toUpperCase();
+      if (code.contains('ALREADY') || code.contains('CONFLICT')) {
+        await ref.read(initialSetupProvider.notifier).refresh();
+      }
+    } catch (error) {
       if (!mounted) return;
-      setState(() => _errorMessage = l10n.setupCreateFailed);
-      await ref.read(initialSetupProvider.notifier).refresh();
+      setState(() => _errorMessage = errorReason(error, l10n));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }

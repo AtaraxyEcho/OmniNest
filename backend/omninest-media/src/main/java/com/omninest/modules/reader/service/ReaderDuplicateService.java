@@ -225,6 +225,9 @@ public class ReaderDuplicateService {
         if (removeIds.isEmpty()) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "待移除列表不能仅包含保留条目");
         }
+        if (removeIds.size() > 50) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "单次最多合并 50 条重复记录");
+        }
 
         boolean migrate = request.migrateAnnotationsAndBookmarks() == null
                 || request.migrateAnnotationsAndBookmarks();

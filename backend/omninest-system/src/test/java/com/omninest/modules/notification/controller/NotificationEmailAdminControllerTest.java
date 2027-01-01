@@ -15,7 +15,6 @@ import com.omninest.common.audit.AdminAuditRecorder;
 import com.omninest.common.ratelimit.RateLimitService;
 import com.omninest.common.security.CurrentUserContext;
 import com.omninest.common.security.FreshAdminActorVerifier;
-import com.omninest.common.security.Permissions;
 import com.omninest.common.user.UserAccountQuery;
 import com.omninest.modules.notification.dto.EmailTestRequest;
 import com.omninest.modules.notification.service.NotificationEmailService;
@@ -61,7 +60,7 @@ class NotificationEmailAdminControllerTest {
         var response = controller.emailTest(new EmailTestRequest("  ops@omninest.local  "));
 
         assertThat(response.getData()).isNull();
-        verify(adminActorGuard).requireFreshAdminActor(ADMIN_ID, Permissions.SYSTEM_CONFIG_MANAGE);
+        verify(adminActorGuard).requireFreshSuperAdmin(ADMIN_ID);
         verify(emailService).sendTestMail("ops@omninest.local");
         verify(adminAuditRecorder).recordWithMetadata(
                 any(UUID.class), anyString(), anyString(), any(), any());

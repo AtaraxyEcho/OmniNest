@@ -66,6 +66,7 @@ class MusicDeckMiniPlayer extends ConsumerStatefulWidget {
 }
 
 class _MusicDeckMiniPlayerState extends ConsumerState<MusicDeckMiniPlayer> {
+  MusicAudioPlayback? _boundPlayer;
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _durationSub;
   Duration _position = Duration.zero;
@@ -110,6 +111,9 @@ class _MusicDeckMiniPlayerState extends ConsumerState<MusicDeckMiniPlayer> {
       });
     }
     final session = ref.watch(musicPlaybackSessionProvider);
+    if (!identical(_boundPlayer, session.player)) {
+      _bindPlayer(session.player);
+    }
     final music = ref.watch(musicCenterControllerProvider).asData?.value;
     final item = music?.currentItem;
     final playMode = music?.playMode ?? MusicPlayMode.sequential;
@@ -539,6 +543,12 @@ class _MusicDeckMiniPlayerState extends ConsumerState<MusicDeckMiniPlayer> {
   );
 
   void _bindPlayer(MusicAudioPlayback player) {
+    if (identical(_boundPlayer, player)) {
+      return;
+    }
+    _positionSub?.cancel();
+    _durationSub?.cancel();
+    _boundPlayer = player;
     _position = player.state.position;
     _duration = player.state.duration;
     _positionSub = player.stream.position.listen((position) {

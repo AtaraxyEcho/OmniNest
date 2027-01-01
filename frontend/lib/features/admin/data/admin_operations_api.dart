@@ -556,16 +556,8 @@ class AdminOperationsApi {
 
   // ── 会话管理 ──────────────────────────────────────────────────────────
 
-  Future<AdminSessionManagementView> allSessions() async {
-    final response = await apiClient.dio.get<Map<String, dynamic>>(
-      '/admin/sessions',
-    );
-    final view = AdminSessionManagementView.fromJson(parseData(response.data));
-    // /admin/sessions 面向全员不带 current 标记，补充比对 /me/sessions 精确识别当前设备会话，
-    // 防止移动端管理台按列表下标误伤管理员自身会话。
-    if (view.items.any((item) => item.current)) {
-      return view;
-    }
+  /// 查询当前登录设备自身的活跃会话 ID（通过 `/me/sessions` 的权威 `current` 标记）。
+  Future<Set<String>> currentSessionIds() async {
     try {
       final meResponse = await apiClient.dio.get<Map<String, dynamic>>(
         '/me/sessions',
@@ -582,22 +574,36 @@ class AdminOperationsApi {
           }
         }
       }
-      if (currentIds.isEmpty) {
-        return view;
-      }
-      return AdminSessionManagementView(
-        items: view.items
-            .map(
-              (item) =>
-                  currentIds.contains(item.id)
-                      ? item.copyWith(current: true)
-                      : item,
-            )
-            .toList(growable: false),
-      );
+      return currentIds;
     } on Object {
+      return const <String>{};
+    }
+  }
+
+  Future<AdminSessionManagementView> allSessions() async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/admin/sessions',
+    );
+    final view = AdminSessionManagementView.fromJson(parseData(response.data));
+    // /admin/sessions 面向全员不带 current 标记，补充比对 /me/sessions 精确识别当前设备会话，
+    // 防止管理台按列表下标误伤管理员自身会话。
+    if (view.items.any((item) => item.current)) {
       return view;
     }
+    final currentIds = await currentSessionIds();
+    if (currentIds.isEmpty) {
+      return view;
+    }
+    return AdminSessionManagementView(
+      items: view.items
+          .map(
+            (item) =>
+                currentIds.contains(item.id)
+                    ? item.copyWith(current: true)
+                    : item,
+          )
+          .toList(growable: false),
+    );
   }
 
   Future<AdminPage<AdminSessionItem>> sessionPage({
@@ -621,9 +627,30 @@ class AdminOperationsApi {
         'dir': dir,
       },
     );
-    return AdminPage.fromJson(
+    final parsed = AdminPage.fromJson(
       parseData(response.data),
       AdminSessionItem.fromJson,
+    );
+    if (parsed.items.any((item) => item.current)) {
+      return parsed;
+    }
+    final currentIds = await currentSessionIds();
+    if (currentIds.isEmpty) {
+      return parsed;
+    }
+    return AdminPage<AdminSessionItem>(
+      items: parsed.items
+          .map(
+            (item) =>
+                currentIds.contains(item.id)
+                    ? item.copyWith(current: true)
+                    : item,
+          )
+          .toList(growable: false),
+      page: parsed.page,
+      size: parsed.size,
+      totalElements: parsed.totalElements,
+      totalPages: parsed.totalPages,
     );
   }
 

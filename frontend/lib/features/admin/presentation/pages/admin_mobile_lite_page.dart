@@ -10,6 +10,7 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/app/theme/severity_colors.dart';
 import 'package:omninest/app/theme/tablet_v2_tokens.dart';
+import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
@@ -132,8 +133,18 @@ class _AdminMobileLitePageState extends ConsumerState<AdminMobileLitePage> {
     }
   }
 
+  bool _canManageConfig() {
+    final user = ref.watch(authSessionProvider).value?.user;
+    if (user == null) return false;
+    return user.role == 'SUPER_ADMIN' ||
+        user.role == 'ADMIN' ||
+        user.roles.contains('SUPER_ADMIN') ||
+        user.roles.contains('ADMIN') ||
+        user.permissions.contains('system:config:manage');
+  }
+
   Future<void> _recalculateStorage() async {
-    if (_recalculating) return;
+    if (_recalculating || !_canManageConfig()) return;
     final l10n = AppLocalizations.of(context);
     setState(() => _recalculating = true);
     try {
@@ -260,6 +271,7 @@ class _AdminMobileLitePageState extends ConsumerState<AdminMobileLitePage> {
                             _AdminLiteTab.overview => _AdminLiteOverviewTab(
                               horizontalPad: hPad,
                               recalculating: _recalculating,
+                              canRecalculate: _canManageConfig(),
                               onRecalculate: _recalculateStorage,
                               onOpenFailedTasks: _openFailedTasks,
                             ),

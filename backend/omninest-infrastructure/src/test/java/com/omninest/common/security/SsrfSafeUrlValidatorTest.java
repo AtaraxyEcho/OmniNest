@@ -378,6 +378,20 @@ class SsrfSafeUrlValidatorTest {
             assertThatThrownBy(() -> validator.requireSafeHttpUrl("http://224.0.0.1/admin"))
                     .isInstanceOf(BusinessException.class);
         }
+
+        @Test
+        @DisplayName("拦截 IPv6 嵌入式 IPv4 多播地址与全模式下 AWS IPv6 IMDS")
+        void blocksEmbeddedIpv4MulticastAndAwsIpv6ImdsInAllScopes() {
+            URI imds = URI.create("http://[fd00:ec2::254]/latest/meta-data/");
+            assertThatThrownBy(() -> validator.requireSafeHttpUrl("http://[64:ff9b::e000:1]/admin"))
+                    .isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> validator.requireSafeHost(imds, false))
+                    .isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> validator.requireSafeHost(imds, true))
+                    .isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> validator.requireSelfHostedSafeHost(imds))
+                    .isInstanceOf(BusinessException.class);
+        }
     }
 
     @Nested

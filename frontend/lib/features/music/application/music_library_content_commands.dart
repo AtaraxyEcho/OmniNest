@@ -479,8 +479,12 @@ extension MusicLibraryContentCommands on MusicCenterController {
     if (current == null) {
       return;
     }
+    final detailGen = ++_detailSelectionGeneration;
     try {
       final page = await _api.playlistTracksPage(playlist.id);
+      if (!_isControllerAlive || detailGen != _detailSelectionGeneration) {
+        return;
+      }
       final live = _liveOr(current);
       _replaceState(
         live.copyWith(
@@ -494,7 +498,9 @@ extension MusicLibraryContentCommands on MusicCenterController {
         ),
       );
     } on Exception catch (error) {
-      _setError(userFacingErrorText(error));
+      if (_isControllerAlive && detailGen == _detailSelectionGeneration) {
+        _setError(userFacingErrorText(error));
+      }
       rethrow;
     }
   }
@@ -509,16 +515,21 @@ extension MusicLibraryContentCommands on MusicCenterController {
     if (!paging.hasMore || paging.loadingMore) {
       return;
     }
+    final playlistId = current.selectedPlaylist!.id;
+    final detailGen = _detailSelectionGeneration;
     _replaceState(
       current.copyWith(detailPaging: paging.copyWith(loadingMore: true)),
     );
     try {
       final next = await _api.playlistTracksPage(
-        current.selectedPlaylist!.id,
+        playlistId,
         page: paging.page + 1,
       );
+      if (!_isControllerAlive || detailGen != _detailSelectionGeneration) {
+        return;
+      }
       final latest = _currentState;
-      if (latest == null) {
+      if (latest == null || latest.selectedPlaylist?.id != playlistId) {
         return;
       }
       final seen =
@@ -536,8 +547,11 @@ extension MusicLibraryContentCommands on MusicCenterController {
         ),
       );
     } on Exception {
+      if (!_isControllerAlive || detailGen != _detailSelectionGeneration) {
+        return;
+      }
       final latest = _currentState;
-      if (latest != null) {
+      if (latest != null && latest.selectedPlaylist?.id == playlistId) {
         _replaceState(latest.copyWith(detailPaging: paging));
       }
     }
@@ -552,22 +566,26 @@ extension MusicLibraryContentCommands on MusicCenterController {
     if (!snapshot.detailPaging.hasMore || snapshot.selectedPlaylist == null) {
       return snapshot.selectedPlaylistTracks;
     }
-    final all = await fetchAllPlaylistTracks(
-      _api,
-      snapshot.selectedPlaylist!.id,
-    );
-    final live = _liveOr(snapshot);
-    _replaceState(
-      live.copyWith(
-        selectedPlaylistTracks: all,
-        detailPaging: const MusicDetailPaging(),
-      ),
-    );
+    final playlistId = snapshot.selectedPlaylist!.id;
+    final detailGen = _detailSelectionGeneration;
+    final all = await fetchAllPlaylistTracks(_api, playlistId);
+    if (_isControllerAlive && detailGen == _detailSelectionGeneration) {
+      final live = _liveOr(snapshot);
+      if (live.selectedPlaylist?.id == playlistId) {
+        _replaceState(
+          live.copyWith(
+            selectedPlaylistTracks: all,
+            detailPaging: const MusicDetailPaging(),
+          ),
+        );
+      }
+    }
     return all;
   }
 
   /// 关闭歌单详情。
   void closePlaylist() {
+    _detailSelectionGeneration++;
     final current = _currentState;
     if (current == null) {
       return;
@@ -603,6 +621,7 @@ extension MusicLibraryContentCommands on MusicCenterController {
     if (current == null) {
       return;
     }
+    final detailGen = ++_detailSelectionGeneration;
     var albumTracks =
         current.tracks
             .where((track) => track.albumTitle == album.title)
@@ -619,6 +638,9 @@ extension MusicLibraryContentCommands on MusicCenterController {
       }
     } on Exception {
       // 首页拉取失败时回退客户端过滤子集。
+    }
+    if (!_isControllerAlive || detailGen != _detailSelectionGeneration) {
+      return;
     }
     _replaceState(
       _liveOr(current).copyWith(
@@ -640,16 +662,18 @@ extension MusicLibraryContentCommands on MusicCenterController {
     if (!paging.hasMore || paging.loadingMore) {
       return;
     }
+    final albumId = current.selectedAlbum!.id;
+    final detailGen = _detailSelectionGeneration;
     _replaceState(
       current.copyWith(detailPaging: paging.copyWith(loadingMore: true)),
     );
     try {
-      final next = await _api.albumTracksPage(
-        current.selectedAlbum!.id,
-        page: paging.page + 1,
-      );
+      final next = await _api.albumTracksPage(albumId, page: paging.page + 1);
+      if (!_isControllerAlive || detailGen != _detailSelectionGeneration) {
+        return;
+      }
       final latest = _currentState;
-      if (latest == null) {
+      if (latest == null || latest.selectedAlbum?.id != albumId) {
         return;
       }
       final seen = latest.selectedAlbumTracks.map((track) => track.id).toSet();
@@ -666,8 +690,11 @@ extension MusicLibraryContentCommands on MusicCenterController {
         ),
       );
     } on Exception {
+      if (!_isControllerAlive || detailGen != _detailSelectionGeneration) {
+        return;
+      }
       final latest = _currentState;
-      if (latest != null) {
+      if (latest != null && latest.selectedAlbum?.id == albumId) {
         _replaceState(latest.copyWith(detailPaging: paging));
       }
     }
@@ -682,19 +709,26 @@ extension MusicLibraryContentCommands on MusicCenterController {
     if (!snapshot.detailPaging.hasMore || snapshot.selectedAlbum == null) {
       return snapshot.selectedAlbumTracks;
     }
-    final all = await fetchAllAlbumTracks(_api, snapshot.selectedAlbum!.id);
-    final live = _liveOr(snapshot);
-    _replaceState(
-      live.copyWith(
-        selectedAlbumTracks: all,
-        detailPaging: const MusicDetailPaging(),
-      ),
-    );
+    final albumId = snapshot.selectedAlbum!.id;
+    final detailGen = _detailSelectionGeneration;
+    final all = await fetchAllAlbumTracks(_api, albumId);
+    if (_isControllerAlive && detailGen == _detailSelectionGeneration) {
+      final live = _liveOr(snapshot);
+      if (live.selectedAlbum?.id == albumId) {
+        _replaceState(
+          live.copyWith(
+            selectedAlbumTracks: all,
+            detailPaging: const MusicDetailPaging(),
+          ),
+        );
+      }
+    }
     return all;
   }
 
   /// 关闭专辑详情。
   void closeAlbum() {
+    _detailSelectionGeneration++;
     final current = _currentState;
     if (current == null) {
       return;
@@ -710,6 +744,7 @@ extension MusicLibraryContentCommands on MusicCenterController {
     if (current == null) {
       return;
     }
+    final detailGen = ++_detailSelectionGeneration;
     var artistTracks =
         current.tracks
             .where((track) => track.artistName == artist.name)
@@ -726,6 +761,9 @@ extension MusicLibraryContentCommands on MusicCenterController {
       }
     } on Exception {
       // 首页拉取失败时回退客户端过滤子集。
+    }
+    if (!_isControllerAlive || detailGen != _detailSelectionGeneration) {
+      return;
     }
     _replaceState(
       _liveOr(current).copyWith(
@@ -747,6 +785,8 @@ extension MusicLibraryContentCommands on MusicCenterController {
     if (!paging.hasMore || paging.loadingMore) {
       return;
     }
+    final artistId = current.selectedArtist!.id;
+    final detailGen = _detailSelectionGeneration;
     _replaceState(
       current.copyWith(
         selectedArtistTracks: current.selectedArtistTracks,
@@ -754,12 +794,12 @@ extension MusicLibraryContentCommands on MusicCenterController {
       ),
     );
     try {
-      final next = await _api.artistTracksPage(
-        current.selectedArtist!.id,
-        page: paging.page + 1,
-      );
+      final next = await _api.artistTracksPage(artistId, page: paging.page + 1);
+      if (!_isControllerAlive || detailGen != _detailSelectionGeneration) {
+        return;
+      }
       final latest = _currentState;
-      if (latest == null) {
+      if (latest == null || latest.selectedArtist?.id != artistId) {
         return;
       }
       final seen = latest.selectedArtistTracks.map((track) => track.id).toSet();
@@ -776,8 +816,11 @@ extension MusicLibraryContentCommands on MusicCenterController {
         ),
       );
     } on Exception {
+      if (!_isControllerAlive || detailGen != _detailSelectionGeneration) {
+        return;
+      }
       final latest = _currentState;
-      if (latest != null) {
+      if (latest != null && latest.selectedArtist?.id == artistId) {
         _replaceState(latest.copyWith(detailPaging: paging));
       }
     }
@@ -792,19 +835,26 @@ extension MusicLibraryContentCommands on MusicCenterController {
     if (!snapshot.detailPaging.hasMore || snapshot.selectedArtist == null) {
       return snapshot.selectedArtistTracks;
     }
-    final all = await fetchAllArtistTracks(_api, snapshot.selectedArtist!.id);
-    final live = _liveOr(snapshot);
-    _replaceState(
-      live.copyWith(
-        selectedArtistTracks: all,
-        detailPaging: const MusicDetailPaging(),
-      ),
-    );
+    final artistId = snapshot.selectedArtist!.id;
+    final detailGen = _detailSelectionGeneration;
+    final all = await fetchAllArtistTracks(_api, artistId);
+    if (_isControllerAlive && detailGen == _detailSelectionGeneration) {
+      final live = _liveOr(snapshot);
+      if (live.selectedArtist?.id == artistId) {
+        _replaceState(
+          live.copyWith(
+            selectedArtistTracks: all,
+            detailPaging: const MusicDetailPaging(),
+          ),
+        );
+      }
+    }
     return all;
   }
 
   /// 关闭歌手详情。
   void closeArtist() {
+    _detailSelectionGeneration++;
     final current = _currentState;
     if (current == null) {
       return;

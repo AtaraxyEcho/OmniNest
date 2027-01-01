@@ -46,7 +46,10 @@ public class TaskOutboxDispatcher {
         List<UUID> publishedIds = new ArrayList<>();
         long lastFlushNanos = System.nanoTime();
         int consecutiveFailures = 0;
-        for (ClaimedTaskDispatch dispatch : dispatchService.claimBatch(Instant.now())) {
+        List<ClaimedTaskDispatch> batch = dispatchService.claimBatch(Instant.now());
+        int stoppedIndex = batch.size();
+        for (int index = 0; index < batch.size(); index++) {
+            ClaimedTaskDispatch dispatch = batch.get(index);
             boolean succeeded = publishOne(dispatch, publishedIds);
             if (succeeded) {
                 consecutiveFailures = 0;
@@ -61,10 +64,22 @@ public class TaskOutboxDispatcher {
             }
             if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
                 log.warn("任务消息连续发布失败达到阈值，提前结束本轮派发: consecutiveFailures={}", consecutiveFailures);
+                stoppedIndex = index + 1;
                 break;
             }
         }
         flushPublished(publishedIds);
+        if (stoppedIndex < batch.size()) {
+            List<UUID> remainingIds = batch.subList(stoppedIndex, batch.size()).stream()
+                    .map(ClaimedTaskDispatch::id)
+                    .toList();
+            try {
+                dispatchService.releaseClaimsBatch(remainingIds, Instant.now());
+            } catch (RuntimeException exception) {
+                log.warn("提前中止派发后释放剩余租约失败，将由租约过期兜底: remaining={}",
+                        remainingIds.size(), exception);
+            }
+        }
     }
 
     private void flushPublished(List<UUID> publishedIds) {
@@ -92,27 +107,27 @@ public class TaskOutboxDispatcher {
             publishedIds.add(dispatch.id());
             return true;
         } catch (TaskDispatchPublishException exception) {
-            handlePublishFailure(dispatch, exception);
-            return false;
+            return handlePublishFailure(dispatch, exception);
         } catch (RuntimeException exception) {
-            handlePublishFailure(dispatch, new TaskDispatchPublishException(
+            return handlePublishFailure(dispatch, new TaskDispatchPublishException(
                     "UNEXPECTED_PUBLISH_ERROR",
                     true,
                     exception.getClass().getSimpleName(),
                     "任务消息发布出现未分类错误",
                     exception
             ));
-            return false;
         }
     }
 
-    private void handlePublishFailure(
+    /**
+     * 处理发布失败：当成功转入死信队列时说明 Broker 可达（仅单条不可重试），返回 true 避免误触发连续失败熔断。
+     */
+    private boolean handlePublishFailure(
             ClaimedTaskDispatch dispatch,
             TaskDispatchPublishException exception
     ) {
         if (dispatchService.requiresDeadLetter(dispatch, exception.retryable())) {
-            publishDeadLetter(dispatch, exception.errorCode(), exception.failureType());
-            return;
+            return publishDeadLetter(dispatch, exception.errorCode(), exception.failureType());
         }
         boolean updated = dispatchService.markFailed(
                 dispatch,
@@ -121,6 +136,7 @@ public class TaskOutboxDispatcher {
         );
         log.warn("任务消息发布失败并等待重试: dispatchId={}, taskId={}, stateUpdated={}, errorCode={}",
                 dispatch.id(), dispatch.taskId(), updated, exception.errorCode());
+        return false;
     }
 
     private boolean publishDeadLetter(

@@ -180,6 +180,22 @@ class GenericTaskRecoverySchedulerTest {
     }
 
     @Test
+    void deadLetterWhenOutboxPayloadJsonIsCorrupt() {
+        when(taskRecordService.listStaleRunningTaskIds(eq("PHOTO_SCAN"), any(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(TASK));
+        when(taskRecordService.recoverStaleTask(
+                eq(TASK), eq("PHOTO_SCAN"), any(), any(), anyString()))
+                .thenReturn(new StaleTaskRecovery(true, false, null, null, 1, NEXT_RETRY));
+        when(taskDispatchService.latestRoute(TASK)).thenReturn(Optional.of(
+                new TaskDispatchService.TaskDispatchRoute("photo.scan", "{broken-json", "PUBLISHED", Instant.now())));
+
+        scheduler.recoverStaleTasks();
+
+        verify(taskRecordService).markDeadLetter(eq(TASK), eq("WORKER_HEARTBEAT_TIMEOUT:OUTBOX_PAYLOAD_CORRUPT"));
+        verify(taskDispatchService, never()).enqueueAt(any(), any(), any(), any(), any());
+    }
+
+    @Test
     void onlyConfiguredTaskTypesAreScanned() {
         when(taskRecordService.listStaleRunningTaskIds(anyString(), any(), org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(List.of());

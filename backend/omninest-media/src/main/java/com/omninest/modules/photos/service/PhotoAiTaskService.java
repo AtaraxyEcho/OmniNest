@@ -18,9 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +36,9 @@ public class PhotoAiTaskService {
     public static final String TASK_TYPE_REANALYSIS = "PHOTO_AI_REANALYSIS";
     private static final int PAGE_SIZE = 25;
     private static final int MAX_FAILED_PHOTO_SAMPLES = 20;
+    private static final List<String> VIDEO_FORMATS = List.of(
+            "mp4", "mov", "m4v", "mkv", "webm", "avi", "3gp", "3g2", "mts", "m2ts", "ts", "hevc"
+    );
     private static final List<String> ACTIVE_STATUSES = List.of(
             TaskStatus.QUEUED.getValue(),
             TaskStatus.RUNNING.getValue(),
@@ -200,26 +201,29 @@ public class PhotoAiTaskService {
         long processedItems = 0;
         long succeededItems = 0;
         long failedItems = 0;
-        int pageNumber = 0;
         int lastProgress = 10;
         List<String> failedPhotoIds = new ArrayList<>();
-        Page<UUID> page;
-        do {
+        // 使用主键游标替代 OFFSET 分页并过滤视频格式，避免长任务期间新增/删除造成漏扫或重复扫描。
+        UUID afterId = new UUID(0L, 0L);
+        while (true) {
             if (taskRecordService.isCancelled(event.taskId())) {
                 taskRecordService.markCancelled(event.taskId());
                 log.info("照片图像分析重分析任务已取消: taskId={}, processed={}", event.taskId(), processedItems);
                 return;
             }
-            page = photoItemRepository.findIdsByOwnerUserId(
+            List<UUID> batch = photoItemRepository.findPhotoIdsForAiAfter(
                     event.ownerUserId(),
-                    PageRequest.of(pageNumber, PAGE_SIZE, Sort.by(Sort.Direction.ASC, "id"))
+                    VIDEO_FORMATS,
+                    afterId,
+                    PageRequest.of(0, PAGE_SIZE)
             );
-            List<UUID> pageSucceededPhotoIds = new ArrayList<>();
-            for (UUID photoId : page.getContent()) {
+            if (batch.isEmpty()) {
+                break;
+            }
+            for (UUID photoId : batch) {
                 try {
                     photoAiService.processPhoto(event.ownerUserId(), photoId);
                     succeededItems++;
-                    pageSucceededPhotoIds.add(photoId);
                 } catch (BusinessException exception) {
                     if (isLifecycleCancellation(exception)) {
                         log.info("照片已删除或正在永久删除，跳过图像分析重分析: taskId={}, photoId={}",
@@ -251,7 +255,6 @@ public class PhotoAiTaskService {
                     lastProgress = progress;
                 }
             }
-            pageNumber++;
             taskRecordService.updateResult(
                     event.taskId(),
                     Map.of(
@@ -260,7 +263,11 @@ public class PhotoAiTaskService {
                             "failedItems", failedItems
                     )
             );
-        } while (page.hasNext());
+            if (batch.size() < PAGE_SIZE) {
+                break;
+            }
+            afterId = batch.get(batch.size() - 1);
+        }
 
         if (failedItems > 0 && succeededItems == 0) {
             throw new IllegalStateException("照片图像分析重分析全部失败");

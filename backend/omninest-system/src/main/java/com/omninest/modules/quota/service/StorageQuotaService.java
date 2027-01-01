@@ -124,7 +124,9 @@ public class StorageQuotaService {
             long bytes,
             Instant expiresAt
     ) {
-        return reservationService.reserve(userId, sourceType, sourceId, bytes, expiresAt);
+        UUID reservationId = reservationService.reserve(userId, sourceType, sourceId, bytes, expiresAt);
+        evictProfileCacheAfterCommit(userId);
+        return reservationId;
     }
 
     /**

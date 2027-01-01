@@ -41,11 +41,14 @@ void cancelDeferredDesktopShellInit() {
 /// 桌面壳层引导：单实例锁 + 系统托盘 + 关闭确认流程（退出或最小化到托盘）。
 ///
 /// 由条件导入门面在 IO 平台调用，移动端与 Web 为空实现。
-Future<void> bootstrapDesktopShell() async {
+Future<void> bootstrapDesktopShell({
+  List<String> arguments = const <String>[],
+}) async {
   if (!Platform.isWindows && !Platform.isLinux && !Platform.isMacOS) {
     return;
   }
-  await ensureSingleDesktopInstance(arguments: Platform.executableArguments);
+  // 使用 main(args) 透传的应用启动参数而非 Platform.executableArguments（后者只含 VM 开关，丢失深链 URI）。
+  await ensureSingleDesktopInstance(arguments: arguments);
   // B5：托盘初始化由平台能力驱动，而非散落的平台判断。
   if (!PlatformCapabilities.current().supportsSystemTray) {
     return;

@@ -860,6 +860,9 @@ public class MusicScrapeService {
         var album = catalogService.resolveAlbumCached(ownerUserId, resolvedAlbum, resolvedArtist,
                 candidate.releaseDate(), musicBrainzReleaseId, musicBrainzReleaseGroupId, providerMetadata, albumCache);
 
+        // 批量刮削覆盖前先保留原始快照，保证 force=true 后用户仍可一键恢复原元数据与原封面。
+        MusicMetadataService.captureOriginal(track);
+
         track.setTitle(resolvedTitle);
         track.setArtistName(resolvedArtist);
         track.setAlbumTitle(resolvedAlbum);
@@ -886,8 +889,6 @@ public class MusicScrapeService {
             track.getProviderMetadata().put(providerKey + "Score", candidate.score());
         }
 
-        // 批量刮削覆盖前同样保留原始快照，保证 force=true 后用户仍可一键恢复原元数据与原封面。
-        MusicMetadataService.captureOriginal(track);
         UUID previousCoverFileId = track.getCoverFileId();
         UUID protectedOriginalCoverFileId = MusicMetadataService.originalCoverFileId(track);
 

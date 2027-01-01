@@ -214,7 +214,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     unawaited(_viewerController.goToPage(pageNumber: target));
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     _viewerReady = false;
     _textSearcher?.dispose();
     _textSearcher = null;
@@ -233,9 +233,11 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
       }
       // 走缓存句柄而不是整本字节：原生端解密到会话文件后按页映射，
       // 把 100MB 级扫描版 PDF 全量读进 Dart 堆会叠加 PDFium 的 native 拷贝，移动端极易 OOM。
-      final handle = await ref.read(
-        pdfBookHandleProvider(widget.itemId).future,
-      );
+      // 重试时必须先 refresh，否则被 build() 持续 watch 的 autoDispose Provider 会永久重放旧错误。
+      final handle =
+          forceRefresh
+              ? await ref.refresh(pdfBookHandleProvider(widget.itemId).future)
+              : await ref.read(pdfBookHandleProvider(widget.itemId).future);
       if (!mounted) {
         return;
       }
@@ -543,7 +545,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
                 Expanded(
                   child: AppErrorView(
                     message: _error ?? l10n.readerPdfLoadFailed,
-                    onRetry: _load,
+                    onRetry: () => unawaited(_load(forceRefresh: true)),
                   ),
                 ),
               ],

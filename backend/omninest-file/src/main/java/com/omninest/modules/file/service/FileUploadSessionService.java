@@ -380,14 +380,47 @@ public class FileUploadSessionService {
             }
             throw exception;
         }
-        // S3 分片合并已成功完成（S3 侧上传会话已销毁）；后续数据库收尾异常严禁把会话回退为 UPLOADING，
-        // 否则客户端会尝试复用已销毁的 S3 分片会话导致失败；保持 FINALIZING 即可由重试幂等收尾。
-        FileUploadCompleteResultDto result = transactionTemplate.execute(
-                status -> finalizeCompletion(ownerUserId, uploadId));
+        // S3 分片合并已成功完成（S3 侧上传会话已销毁）；瞬态数据库异常保持 FINALIZING 供幂等重试，
+        // 但确定性业务冲突（如同名冲突、父目录已删）不可能靠重试恢复，必须收敛到 FAILED 释放会话以便客户端取消或重传。
+        FileUploadCompleteResultDto result;
+        try {
+            result = transactionTemplate.execute(
+                    status -> finalizeCompletion(ownerUserId, uploadId));
+        } catch (BusinessException businessException) {
+            if (isDeterministicFinalizeFailure(businessException.errorCode())) {
+                markFinalizingFailed(ownerUserId, uploadId);
+            }
+            throw businessException;
+        }
         if (result == null) {
             throw new IllegalStateException("上传完成事务未返回结果");
         }
         return result;
+    }
+
+    private boolean isDeterministicFinalizeFailure(ErrorCode errorCode) {
+        return errorCode == ErrorCode.CONFLICT
+                || errorCode == ErrorCode.FILE_NOT_FOUND
+                || errorCode == ErrorCode.PARAM_ERROR
+                || errorCode == ErrorCode.FORBIDDEN
+                || errorCode == ErrorCode.FILE_QUOTA_EXCEEDED
+                || errorCode == ErrorCode.FILE_SIZE_EXCEEDED;
+    }
+
+    private void markFinalizingFailed(UUID ownerUserId, String uploadId) {
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                FileUploadSession session = findSessionForUpdate(ownerUserId, uploadId);
+                if (UploadStatus.FINALIZING.getValue().equals(session.getStatus())) {
+                    // 使用 REJECTED 态以兼容取消状态机对已合并对象的清理与配额释放。
+                    session.setStatus(UploadStatus.REJECTED.getValue());
+                    fileUploadSessionRepository.save(session);
+                }
+            });
+        } catch (RuntimeException exception) {
+            log.warn("上传会话 FINALIZING 收敛 REJECTED 失败: uploadId={}, errorType={}",
+                    uploadId, exception.getClass().getSimpleName());
+        }
     }
 
     private MultipartCompletion prepareCompletion(

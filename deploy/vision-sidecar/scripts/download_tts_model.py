@@ -266,6 +266,8 @@ def _install_kokoro(target_root: str, precision: str, custom_url: str, force: bo
         shutil.rmtree(staging_dir)
     try:
         if custom_url:
+            if not custom_url.lower().startswith("https://"):
+                raise ValueError("自定义模型下载地址必须使用 https:// 协议")
             with tempfile.TemporaryDirectory(prefix="omninest_kokoro_") as tmp:
                 archive = os.path.join(tmp, "kokoro.tar.bz2")
                 _download_file(custom_url, archive, show_progress=True)

@@ -125,6 +125,14 @@ public class TmdbMetadataProvider implements MetadataProvider {
         if (rawPath == null || rawPath.isBlank() || rawPath.contains("..") || rawPath.contains("\\")) {
             return Optional.empty();
         }
+        String lowerRawPath = rawPath.toLowerCase(Locale.ROOT);
+        if (lowerRawPath.contains("%2e") || lowerRawPath.contains("%2f") || lowerRawPath.contains("%5c")) {
+            return Optional.empty();
+        }
+        String decodedPath = target.getPath();
+        if (decodedPath == null || decodedPath.contains("..") || decodedPath.contains("\\")) {
+            return Optional.empty();
+        }
         String imageBase = trimTrailingSlash(configService.tmdbImageBaseUrl());
         URI normalizedTarget = target.normalize();
         if (!isWithinConfiguredImageBasePath(imageBase, normalizedTarget)) {

@@ -98,9 +98,14 @@ class RealtimeCoordinator {
   }
 
   Future<void> _ingestLive(RealtimeSyncEvent event) async {
+    if (_disposed) return;
     try {
       _requireSchema(event.schemaVersion);
-      if (await _store.ingestLive(event)) {
+      final ingested = await _store.ingestLive(event);
+      if (_disposed || !_foreground) {
+        return;
+      }
+      if (ingested) {
         _emitDirty({event.scope});
       }
       _catchUpDebounce?.cancel();
@@ -109,6 +114,9 @@ class RealtimeCoordinator {
         () => unawaited(synchronize()),
       );
     } catch (_) {
+      if (_disposed || !_foreground) {
+        return;
+      }
       _setPhase(RealtimePhase.degraded);
       _scheduleDegradedPoll();
     }

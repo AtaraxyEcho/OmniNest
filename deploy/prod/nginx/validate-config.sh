@@ -48,10 +48,15 @@ if [ "$https_port" = "443" ]; then
 else
     public_origin="https://${public_host}:${https_port}"
 fi
-s3_origin="https://${public_host}:${s3_port}"
+if [ "$s3_port" = "443" ]; then
+    s3_origin="https://${public_host}"
+else
+    s3_origin="https://${public_host}:${s3_port}"
+fi
 
 origin_configured=false
 previous_ifs="$IFS"
+set -f
 IFS=','
 for origin in $allowed_origins; do
     trimmed_origin="$(printf '%s' "$origin" | tr -d '[:space:]')"
@@ -61,6 +66,7 @@ for origin in $allowed_origins; do
     fi
 done
 IFS="$previous_ifs"
+set +f
 
 if [ "$origin_configured" != "true" ]; then
     echo "HTTPS 模式要求 OMNINEST_SECURITY_ALLOWED_ORIGINS 包含 ${public_origin}" >&2
@@ -74,7 +80,24 @@ if [ "$actual_setup_base_url" != "$expected_setup_base_url" ]; then
     echo "HTTPS 模式要求 OMNINEST_SETUP_WEB_BASE_URL=${expected_setup_base_url}" >&2
     exit 1
 fi
-if [ "$s3_public_endpoint" != "$s3_origin" ]; then
-    echo "HTTPS 模式要求 OMNINEST_S3_PUBLIC_ENDPOINT=${s3_origin}" >&2
-    exit 1
+# 允许外置对象存储/CDN HTTPS 域名与隐式 443，同时校验必须为 https:// 且同主机端口与配置一致。
+normalized_s3_endpoint="$(printf '%s' "$s3_public_endpoint" | sed 's:/*$::')"
+case "$normalized_s3_endpoint" in
+    https://*)
+        ;;
+    *)
+        echo "HTTPS 模式要求 OMNINEST_S3_PUBLIC_ENDPOINT 使用 https://（本地内置对象存储期望 ${s3_origin}）" >&2
+        exit 1
+        ;;
+esac
+if [ "$normalized_s3_endpoint" = "https://${public_host}:443" ] && [ "$s3_port" = "443" ]; then
+    normalized_s3_endpoint="https://${public_host}"
 fi
+case "$normalized_s3_endpoint" in
+    "https://${public_host}"|"https://${public_host}:"*)
+        if [ "$normalized_s3_endpoint" != "$s3_origin" ]; then
+            echo "HTTPS 模式要求本机 OMNINEST_S3_PUBLIC_ENDPOINT=${s3_origin}" >&2
+            exit 1
+        fi
+        ;;
+esac

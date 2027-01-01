@@ -169,6 +169,7 @@ class NotificationController extends Notifier<NotificationState> {
     _loadGeneration++;
     _activeOperation = null;
     _realtimeRefresh = null;
+    _markingReadIds.clear();
     _appendMode = false;
     return const NotificationState();
   }
@@ -177,6 +178,7 @@ class NotificationController extends Notifier<NotificationState> {
 
   Future<void>? _activeOperation;
   Future<void>? _realtimeRefresh;
+  final Set<String> _markingReadIds = <String>{};
   int _loadGeneration = 0;
 
   bool get _unreadOnly => state.filter == NotificationFilter.unread;
@@ -318,8 +320,14 @@ class NotificationController extends Notifier<NotificationState> {
         current.filter != state.filter) {
       return;
     }
+    final seenIds = <String>{};
+    final dedupedItems = <NotificationDto>[
+      for (final page in pages)
+        for (final item in page.items)
+          if (seenIds.add(item.id)) item,
+    ];
     state = NotificationState(
-      items: pages.expand((page) => page.items).toList(growable: false),
+      items: dedupedItems,
       total: pages.last.total,
       allTotal: _unreadOnly ? current.allTotal : pages.last.total,
       currentPage: current.currentPage,
@@ -381,31 +389,41 @@ class NotificationController extends Notifier<NotificationState> {
 
   /// 标记指定通知为已读。未读筛选视图下已读条目随即移出列表。
   Future<void> markRead(String id) async {
-    final generation = _loadGeneration;
-    final wasUnread = state.items.any((item) => item.id == id && !item.read);
-    await _api.markRead([id]);
-    if (!ref.mounted || generation != _loadGeneration) {
+    if (!_markingReadIds.add(id)) {
       return;
     }
-    if (_unreadOnly) {
-      state = state.copyWith(
-        items: [
-          for (final n in state.items)
-            if (n.id != id) n,
-        ],
-        total: (state.total - 1).clamp(0, state.total),
-      );
-    } else {
-      state = state.copyWith(
-        items: [
-          for (final n in state.items)
-            if (n.id == id) n.copyWith(read: true) else n,
-        ],
-      );
-    }
-    if (wasUnread) {
-      final unread = ref.read(unreadCountProvider);
-      ref.read(unreadCountProvider.notifier).set((unread - 1).clamp(0, unread));
+    final generation = _loadGeneration;
+    try {
+      await _api.markRead([id]);
+      if (!ref.mounted || generation != _loadGeneration) {
+        return;
+      }
+      final wasUnread = state.items.any((item) => item.id == id && !item.read);
+      if (_unreadOnly) {
+        state = state.copyWith(
+          items: [
+            for (final n in state.items)
+              if (n.id != id) n,
+          ],
+          total:
+              wasUnread ? (state.total - 1).clamp(0, state.total) : state.total,
+        );
+      } else {
+        state = state.copyWith(
+          items: [
+            for (final n in state.items)
+              if (n.id == id) n.copyWith(read: true) else n,
+          ],
+        );
+      }
+      if (wasUnread) {
+        final unread = ref.read(unreadCountProvider);
+        ref
+            .read(unreadCountProvider.notifier)
+            .set((unread - 1).clamp(0, unread));
+      }
+    } finally {
+      _markingReadIds.remove(id);
     }
   }
 

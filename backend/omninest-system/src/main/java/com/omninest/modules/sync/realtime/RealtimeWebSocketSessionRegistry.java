@@ -134,7 +134,14 @@ public class RealtimeWebSocketSessionRegistry implements WebSocketHandlerDecorat
                     rejectForCapacity(session, REASON_PENDING);
                     return;
                 }
-                String clientIp = resolveClientIp(session);
+                String clientIp;
+                try {
+                    clientIp = resolveClientIp(session);
+                } catch (RuntimeException exception) {
+                    pendingSessionCount.decrementAndGet();
+                    activeSessionCount.decrementAndGet();
+                    throw exception;
+                }
                 if (!tryAcquireIpSlot(clientIp)) {
                     // 逆序回退前两段槽位：少回退一段都会在单 IP 洪泛后永久扣死全实例容量。
                     pendingSessionCount.decrementAndGet();
@@ -309,16 +316,21 @@ public class RealtimeWebSocketSessionRegistry implements WebSocketHandlerDecorat
     }
 
     private boolean unregister(String sessionId, WebSocketSession session) {
-        SessionContext current = sessions.get(sessionId);
-        if (current == null || current.session() != session || !sessions.remove(sessionId, current)) {
-            return false;
+        // 循环 CAS 摘除：并发 authorize() 会用新 SessionContext 替换旧值，单次 remove(k, v) 失败会跳过 super.afterConnectionClosed 导致幽灵会话泄漏。
+        while (true) {
+            SessionContext current = sessions.get(sessionId);
+            if (current == null || current.session() != session) {
+                return false;
+            }
+            if (sessions.remove(sessionId, current)) {
+                activeSessionCount.decrementAndGet();
+                if (current.userId() == null) {
+                    pendingSessionCount.decrementAndGet();
+                }
+                releaseIpSlot(current.clientIp());
+                return true;
+            }
         }
-        activeSessionCount.decrementAndGet();
-        if (current.userId() == null) {
-            pendingSessionCount.decrementAndGet();
-        }
-        releaseIpSlot(current.clientIp());
-        return true;
     }
 
     private void rejectForCapacity(WebSocketSession session, String reason) {

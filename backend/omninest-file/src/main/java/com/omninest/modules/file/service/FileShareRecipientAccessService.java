@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,10 +28,23 @@ import org.springframework.transaction.annotation.Transactional;
  * @author OmniNest
  */
 @Service
-@RequiredArgsConstructor
 public class FileShareRecipientAccessService {
 
     private final FileShareRecipientRepository shareRecipientRepository;
+    private final SharedSpaceService sharedSpaceService;
+
+    @Autowired
+    public FileShareRecipientAccessService(
+            FileShareRecipientRepository shareRecipientRepository,
+            SharedSpaceService sharedSpaceService
+    ) {
+        this.shareRecipientRepository = shareRecipientRepository;
+        this.sharedSpaceService = sharedSpaceService;
+    }
+
+    FileShareRecipientAccessService(FileShareRecipientRepository shareRecipientRepository) {
+        this(shareRecipientRepository, null);
+    }
 
     /**
      * 过滤出当前用户可凭定向分享查看的节点（含只读分享，但排除已禁用、过期或达访问上限的分享）。
@@ -116,11 +129,20 @@ public class FileShareRecipientAccessService {
         List<Object[]> pairs = requireDownloadPermission
                 ? shareRecipientRepository.findDownloadableFileSharePairs(userId, candidateIds)
                 : shareRecipientRepository.findActiveFileSharePairs(userId, candidateIds);
+        Map<UUID, Boolean> sharedOwnerAllowedCache = new HashMap<>();
         for (Object[] pair : pairs) {
             UUID resourceId = (UUID) pair[0];
             UUID ownerUserId = (UUID) pair[1];
             FileNode node = candidatesById.get(resourceId);
             if (node != null && Objects.equals(ownerUserId, node.getOwnerUserId())) {
+                // 共享空间关闭或分享者失去共享空间下载权后，既有定向分享不得继续放行共享文件。
+                if (node.getSpaceType() == SpaceType.SHARED && sharedSpaceService != null) {
+                    boolean ownerAllowed = sharedOwnerAllowedCache.computeIfAbsent(
+                            ownerUserId, sharedSpaceService::canDownload);
+                    if (!ownerAllowed) {
+                        continue;
+                    }
+                }
                 accessible.add(resourceId);
             }
         }

@@ -260,7 +260,17 @@ public class StorageQuotaReservationService {
             return;
         }
         long delta = requestedCommitted - alreadyCommitted;
-        userStorageCommand.incrementUsage(reservation.getOwnerUserId(), delta);
+        if (reservation.isQuotaApplied()) {
+            // 预留过期或释放后延迟结算受控来源时，不能无条件 incrementUsage 绕过 quota_bytes 上限，
+            // 必须走原子配额校验与扣减路径。
+            if (!userStorageCommand.tryReserveStorage(reservation.getOwnerUserId(), delta)
+                    || !userStorageCommand.settleStorageReservation(
+                            reservation.getOwnerUserId(), delta, delta)) {
+                throw new BusinessException(ErrorCode.FILE_QUOTA_EXCEEDED, "存储配额不足");
+            }
+        } else {
+            userStorageCommand.incrementUsage(reservation.getOwnerUserId(), delta);
+        }
         reservation.setReservedBytes(0L);
         reservation.setCommittedBytes(requestedCommitted);
         reservation.setStatus(COMMITTED);
@@ -314,24 +324,37 @@ public class StorageQuotaReservationService {
      */
     public ReclaimedReservations reclaimExpiredWithOwners() {
         Instant now = Instant.now();
-        List<StorageQuotaReservation> expired = reservationRepository
-                .findByStatusAndExpiresAtBeforeOrderByExpiresAtAsc(
-                        RESERVED,
-                        now,
-                        PageRequest.of(0, RECLAIM_BATCH_SIZE)
-                );
         Set<UUID> reclaimedOwners = new LinkedHashSet<>();
         int reclaimedCount = 0;
-        for (StorageQuotaReservation candidate : expired) {
-            try {
-                UUID reclaimedOwner = reclaimOne(candidate, now);
-                if (reclaimedOwner != null) {
-                    reclaimedOwners.add(reclaimedOwner);
-                    reclaimedCount++;
+        // 最多向前跳过 5 页，避免头部持续失败的“毒丸”预留行永久阻塞后续合法过期预留的回收。
+        final int maxSkipPages = 5;
+        for (int page = 0; page < maxSkipPages; page++) {
+            List<StorageQuotaReservation> expired = reservationRepository
+                    .findByStatusAndExpiresAtBeforeOrderByExpiresAtAsc(
+                            RESERVED,
+                            now,
+                            PageRequest.of(page, RECLAIM_BATCH_SIZE)
+                    );
+            if (expired.isEmpty()) {
+                break;
+            }
+            int pageReclaimed = 0;
+            for (StorageQuotaReservation candidate : expired) {
+                try {
+                    UUID reclaimedOwner = reclaimOne(candidate, now);
+                    if (reclaimedOwner != null) {
+                        reclaimedOwners.add(reclaimedOwner);
+                        reclaimedCount++;
+                        pageReclaimed++;
+                    }
+                } catch (RuntimeException exception) {
+                    log.warn("单条过期配额预留回收失败，跳过继续处理其余项: reservationId={}, errorType={}",
+                            candidate.getId(), exception.getClass().getSimpleName());
                 }
-            } catch (RuntimeException exception) {
-                log.warn("单条过期配额预留回收失败，跳过继续处理其余项: reservationId={}, errorType={}",
-                        candidate.getId(), exception.getClass().getSimpleName());
+            }
+            // 本页有成功回收或未满页说明队列未被毒丸卡死，结束本轮；仅当整页满载且 0 回收时继续翻页越过毒丸。
+            if (pageReclaimed > 0 || expired.size() < RECLAIM_BATCH_SIZE) {
+                break;
             }
         }
         return new ReclaimedReservations(reclaimedCount, List.copyOf(reclaimedOwners));
@@ -364,6 +387,7 @@ public class StorageQuotaReservationService {
             return null;
         }
         reservation.setStatus(EXPIRED);
+        reservation.setReservedBytes(0L);
         reservationRepository.save(reservation);
         return reservation.getOwnerUserId();
     }

@@ -37,6 +37,16 @@ class StackSummariesTest {
     }
 
     @Test
+    void redactMasksHttpBasicCredentials() {
+        String raw = "Authorization: Basic dXNlcjpzZWNyZXQ= failed with Basic YWRtaW46cGFzcw==";
+        String redacted = StackSummaries.redact(raw);
+
+        assertThat(redacted).doesNotContain("dXNlcjpzZWNyZXQ=");
+        assertThat(redacted).doesNotContain("YWRtaW46cGFzcw==");
+        assertThat(redacted).contains("***");
+    }
+
+    @Test
     void summarizeReturnsEmptyForNull() {
         assertThat(StackSummaries.summarize(null)).isEmpty();
     }

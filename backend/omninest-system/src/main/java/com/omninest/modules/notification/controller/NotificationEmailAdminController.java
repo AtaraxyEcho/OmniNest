@@ -8,6 +8,7 @@ import com.omninest.common.ratelimit.RateLimitService;
 import com.omninest.common.security.CurrentUserContext;
 import com.omninest.common.security.FreshAdminActorVerifier;
 import com.omninest.common.security.Permissions;
+import com.omninest.common.security.Roles;
 import com.omninest.common.user.UserAccountQuery;
 import com.omninest.modules.notification.dto.EmailTestRequest;
 import com.omninest.modules.notification.service.NotificationEmailService;
@@ -43,10 +44,10 @@ public class NotificationEmailAdminController {
 
     @Operation(summary = "发送测试邮件", description = "按当前 SMTP 配置同步发送一封测试邮件；收件人留空时发给当前管理员")
     @PostMapping("/api/v1/admin/notifications/email-test")
-    @PreAuthorize("hasAuthority('" + Permissions.SYSTEM_CONFIG_MANAGE + "')")
+    @PreAuthorize("hasRole('" + Roles.SUPER_ADMIN + "') and hasAuthority('" + Permissions.SYSTEM_CONFIG_MANAGE + "')")
     ApiResponse<Void> emailTest(@Valid @RequestBody(required = false) EmailTestRequest request) {
         UUID actorUserId = currentUserContext.requireCurrentUserId();
-        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
+        adminActorGuard.requireFreshSuperAdmin(actorUserId);
         if (!rateLimitService.tryAcquire(
                 "admin:notification-email-test:" + actorUserId, 3, Duration.ofMinutes(1))) {
             throw new BusinessException(ErrorCode.RATE_LIMITED, "测试邮件发送过于频繁，请稍后再试");

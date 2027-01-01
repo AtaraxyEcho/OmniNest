@@ -208,11 +208,22 @@ public class GenericTaskRecoveryScheduler {
             log.warn("通用任务无 Outbox 记录可重投，转入死信: taskType={}, taskId={}", taskType, taskId);
             return;
         }
+        Object payload;
+        try {
+            payload = JsonSupport.fromJson(route.payloadJson(), Object.class);
+        } catch (RuntimeException exception) {
+            // 损坏的 Outbox JSON 永远不可能被成功反序列化，直接转死信并收敛领域表，避免调度器每轮无限重试。
+            taskRecordService.markDeadLetter(taskId, "WORKER_HEARTBEAT_TIMEOUT:OUTBOX_PAYLOAD_CORRUPT");
+            domainFailureConverger.converge(taskType, taskId, "WORKER_HEARTBEAT_TIMEOUT:OUTBOX_PAYLOAD_CORRUPT");
+            log.error("通用任务 Outbox 载荷 JSON 损坏，直接转入死信: taskType={}, taskId={}",
+                    taskType, taskId, exception);
+            return;
+        }
         taskDispatchService.enqueueAt(
                 taskId,
                 QueueNames.TASK_EXCHANGE,
                 route.routingKey(),
-                JsonSupport.fromJson(route.payloadJson(), Object.class),
+                payload,
                 nextRetryAt
         );
         log.warn("通用任务心跳超时已恢复重投: taskType={}, taskId={}, routingKey={}, nextRetryAt={}",

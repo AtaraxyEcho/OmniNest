@@ -75,13 +75,13 @@ netease_image="${netease_image:-omninest-netease-music-api}"
 rclone_image="${rclone_image:-omninest/rclone}"
 sidecar_image="${sidecar_image:-omninest-vision-sidecar}"
 
-images="${backend_image}:${tag} ${nginx_image}:${tag} ${netease_image}:${tag} ${rclone_image}:${tag}"
+set -- "${backend_image}:${tag}" "${nginx_image}:${tag}" "${netease_image}:${tag}" "${rclone_image}:${tag}"
 if [ "$include_vision_sidecar" = "true" ]; then
-    images="$images ${sidecar_image}:${tag}"
+    set -- "$@" "${sidecar_image}:${tag}"
 elif docker image inspect "${sidecar_image}:${tag}" >/dev/null 2>&1; then
     # 显式开关优先；未指定时只要本机存在该镜像就一并转运，
     # 避免离线目标机启用 photo-ai profile 时才发现缺少侧车镜像。
-    images="$images ${sidecar_image}:${tag}"
+    set -- "$@" "${sidecar_image}:${tag}"
 fi
 if [ "$include_seaweedfs" = "true" ]; then
     seaweedfs_image="$(grep -oE 'chrislusf/seaweedfs:[A-Za-z0-9._-]+' "$SCRIPT_DIR/../docker-compose.yml" | head -n 1)"
@@ -89,10 +89,10 @@ if [ "$include_seaweedfs" = "true" ]; then
         echo "无法从 docker-compose.yml 解析 SeaweedFS 镜像引用" >&2
         exit 1
     fi
-    images="$images $seaweedfs_image"
+    set -- "$@" "$seaweedfs_image"
 fi
 
-for image in $images; do
+for image in "$@"; do
     if ! docker image inspect "$image" >/dev/null 2>&1; then
         echo "本机缺少镜像: $image（先在本机构建或拉取后再转运）" >&2
         exit 1
@@ -100,7 +100,7 @@ for image in $images; do
 done
 
 echo "转运目标: ${target}"
-echo "镜像清单: $(echo $images)"
+echo "镜像清单: $*"
 if [ "$dry_run" = "true" ]; then
     echo "dry-run 结束，未传输。"
     exit 0
@@ -109,14 +109,19 @@ fi
 # POSIX sh 没有 pipefail：`docker save` 中途失败（磁盘满、守护进程异常）时，
 # 管道右端仍可能以 0 结束并打印"转运完成"。用状态文件取回左端真实退出码。
 status_file="$(mktemp "${TMPDIR:-/tmp}/omninest-ship-images.XXXXXX")"
-trap 'rm -f "$status_file"' EXIT
+cleanup_ship() {
+    rm -f "$status_file" 2>/dev/null || true
+}
+trap 'cleanup_ship; exit 130' INT
+trap 'cleanup_ship; exit 143' TERM
+trap cleanup_ship EXIT
 set +e
 if [ -n "$key" ]; then
-    { docker save $images; echo $? > "$status_file"; } \
+    { docker save "$@"; echo $? > "$status_file"; } \
         | gzip | ssh -i "$key" "$target" 'gunzip | docker load'
     transfer_status=$?
 else
-    { docker save $images; echo $? > "$status_file"; } \
+    { docker save "$@"; echo $? > "$status_file"; } \
         | gzip | ssh "$target" 'gunzip | docker load'
     transfer_status=$?
 fi

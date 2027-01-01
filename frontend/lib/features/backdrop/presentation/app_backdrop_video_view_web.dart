@@ -95,17 +95,24 @@ class _AppBackdropVideoViewState extends State<AppBackdropVideoView> {
       _sourceStaleNotified = false;
       _attempts = 0;
       _failed = false;
-    } else if (oldWidget.source != widget.source &&
-        _appliedSource != null &&
-        !_failed) {
-      // 仅签名查询串轮换且当前正在播放：只记录最新签名 URL 供后续错误重试使用，
-      // 绝不中途重写 element.src，避免 HTML video 重载缓冲导致画面闪黑。
-      _appliedSource = widget.source;
-      final el = _element;
-      if (el != null) {
-        _syncPlayback(el);
+    } else if (oldWidget.source != widget.source) {
+      if (_failed || _attempts > 0) {
+        // 签名过期触发重试或失败后收到新签名 URL：重置失败态并真正把新 URL 写入 el.src，
+        // 避免视频壁纸卡死在已过期的地址或永久退回静态海报。
+        _sourceStaleNotified = false;
+        _attempts = 0;
+        _failed = false;
+        _appliedSource = null;
+      } else if (_appliedSource != null) {
+        // 仅签名查询串轮换且当前正在正常播放：只记录最新签名 URL 供后续错误重试使用，
+        // 绝不中途重写 element.src，避免 HTML video 重载缓冲导致画面闪黑。
+        _appliedSource = widget.source;
+        final el = _element;
+        if (el != null) {
+          _syncPlayback(el);
+        }
+        return;
       }
-      return;
     }
     _applySource();
   }

@@ -217,6 +217,23 @@ class BackdropReconciliationServiceTest {
     }
 
     @Test
+    void readyAssetMarkedFailedRefundsSettledStorageQuota() {
+        BackdropAsset asset = asset(BackdropAssetStatus.READY, Instant.now().minusSeconds(1200));
+        when(derivedAssetStorageService.listDerivedNodeRefs(OWNER_ID, "BACKDROP"))
+                .thenReturn(List.of());
+        when(backdropAssetRepository.findByOwnerUserIdOrderByUpdatedAtDesc(OWNER_ID))
+                .thenReturn(List.of(asset));
+        when(storageQuotaService.settledBytes(BackdropAssetService.RESERVATION_SOURCE_TYPE, asset.getId()))
+                .thenReturn(1024L);
+
+        service.reconcile();
+
+        assertThat(asset.getStatus()).isEqualTo(BackdropAssetStatus.FAILED);
+        verify(backdropAssetRepository).save(asset);
+        verify(storageQuotaService).decrementUsage(OWNER_ID, 1024L);
+    }
+
+    @Test
     void freshReadyAssetSurvivesStaleFirstSnapshotViaDoubleCheck() {
         BackdropAsset asset = asset(BackdropAssetStatus.READY, Instant.now());
         UUID originalNodeId = UUID.randomUUID();

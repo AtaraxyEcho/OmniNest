@@ -56,6 +56,21 @@ public class PhotoVideoPosterService {
 
     /** 提取封面并写入 Photos 使用的标准派生缩略图槽位。 */
     public VideoPoster generateAndStore(UUID ownerUserId, UUID fileNodeId) {
+        return generateAndStore(ownerUserId, fileNodeId, null, null);
+    }
+
+    /**
+     * 提取封面并写入 Photos 使用的标准派生缩略图槽位。
+     *
+     * <p>S3/外部存储经 {@code MediaProbeSourceStager} 暂存的临时文件统一以 {@code .bin} 结尾，
+     * 必须优先使用事件携带的原始文件名与 MIME 推导安全解封装器，避免非本地存储视频被一律拒识。</p>
+     */
+    public VideoPoster generateAndStore(
+            UUID ownerUserId,
+            UUID fileNodeId,
+            String originalFileName,
+            String mimeType
+    ) {
         if (ffmpegRuntime.isDisabled()) {
             return null;
         }
@@ -66,7 +81,7 @@ public class PhotoVideoPosterService {
         }
         Path poster = null;
         try (var source = staged.get()) {
-            String demuxer = validateSafeLocalInput(source.path());
+            String demuxer = validateSafeLocalInput(source.path(), originalFileName, mimeType);
             if (demuxer == null) {
                 log.warn("视频封面提取拒绝不安全输入头或不支持的容器: fileNodeId={}", fileNodeId);
                 return null;
@@ -102,7 +117,7 @@ public class PhotoVideoPosterService {
      * 先校验真实文件头部拒绝 #EXTM3U / ffconcat 等播放列表伪装，再按扩展名反推安全解封装器，
      * 防止攻击者上传伪装成 .mp4 的本地引用脚本读取宿主机/容器内其他暂存文件。
      */
-    private String validateSafeLocalInput(Path source) throws IOException {
+    private String validateSafeLocalInput(Path source, String originalFileName, String mimeType) throws IOException {
         byte[] head = new byte[VideoLiveInputFormats.HEADER_SNIFF_BYTES];
         int read;
         try (InputStream input = Files.newInputStream(source)) {
@@ -110,11 +125,10 @@ public class PhotoVideoPosterService {
         }
         try {
             VideoLiveInputFormats.rejectPlaylistHeader(head, Math.max(0, read));
-            Path fileName = source.getFileName();
-            return VideoLiveInputFormats.requireDemuxerFromFileHint(
-                    fileName == null ? null : fileName.toString(),
-                    null
-            );
+            String hintFileName = originalFileName != null && !originalFileName.isBlank()
+                    ? originalFileName
+                    : (source.getFileName() == null ? null : source.getFileName().toString());
+            return VideoLiveInputFormats.requireDemuxerFromFileHint(hintFileName, mimeType);
         } catch (BusinessException rejected) {
             return null;
         }

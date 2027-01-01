@@ -142,6 +142,21 @@ public class BackdropReconciliationService {
             asset.setFailReason("原始对象缺失，对账标记");
             log.warn("背景素材对象缺失标记失败: assetId={}", asset.getId());
             backdropAssetRepository.save(asset);
+            // READY 资产此前已将 fileSize 结算进 used_bytes；转为 FAILED 后删除或重传不会再触发 READY 退款路径，
+            // 必须在此处退还已结算字节，避免用户配额永久泄漏。
+            refundSettledUsageQuietly(asset);
+        }
+    }
+
+    private void refundSettledUsageQuietly(BackdropAsset asset) {
+        try {
+            long settledBytes = storageQuotaService.settledBytes(
+                    BackdropAssetService.RESERVATION_SOURCE_TYPE, asset.getId());
+            if (settledBytes > 0) {
+                storageQuotaService.decrementUsage(asset.getOwnerUserId(), settledBytes);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("背景素材对账退还已结算配额失败: assetId={}", asset.getId(), ex);
         }
     }
 

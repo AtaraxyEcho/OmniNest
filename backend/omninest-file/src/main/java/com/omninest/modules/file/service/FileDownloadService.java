@@ -73,8 +73,7 @@ public class FileDownloadService {
                         && NodeType.FILE.getValue().equals(node.getNodeType()))
                 .toList();
         boolean sharedDownloadAllowed = candidates.stream()
-                .anyMatch(node -> node.getSpaceType() == SpaceType.SHARED
-                        && !userId.equals(node.getOwnerUserId()))
+                .anyMatch(node -> node.getSpaceType() == SpaceType.SHARED)
                 && sharedSpaceService.canDownload(userId);
         boolean needsRecipientCheck = candidates.stream().anyMatch(node ->
                 !userId.equals(node.getOwnerUserId())
@@ -83,9 +82,14 @@ public class FileDownloadService {
                 ? shareRecipientAccessService.filterRecipientDownloadable(userId, candidates)
                 : Set.of();
         List<FileNode> nodes = candidates.stream()
-                .filter(node -> userId.equals(node.getOwnerUserId())
-                        || (node.getSpaceType() == SpaceType.SHARED && sharedDownloadAllowed)
-                        || recipientAccessible.contains(node.getId()))
+                .filter(node -> {
+                    // 共享空间节点统一按共享空间下载权限（或有效定向分享）放行，原上传者不得绕过空间停用或降权。
+                    if (node.getSpaceType() == SpaceType.SHARED) {
+                        return sharedDownloadAllowed || recipientAccessible.contains(node.getId());
+                    }
+                    return userId.equals(node.getOwnerUserId())
+                            || recipientAccessible.contains(node.getId());
+                })
                 .toList();
         return fileContentAccessService.createDownloadUrls(userId, nodes);
     }
@@ -102,17 +106,17 @@ public class FileDownloadService {
         UUID userId = requester.userId();
         FileNode node = fileNodeRepository.findByIdAndDeletedFalse(fileId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
-        if (node.getOwnerUserId().equals(userId)) {
-            return createDownloadUrl(requester, fileId);
-        }
         if (node.getSpaceType() == SpaceType.SHARED) {
-            // 空间权限足够时不再多查分享接收关系；定向分享是空间外成员的显式补充授权。
+            // 空间权限足够时不再多查分享接收关系；共享空间停用或权限撤销时原上传者亦不得绕过。
             if (!sharedSpaceService.canDownload(userId)
                     && !shareRecipientAccessService.canDownloadRecipientNode(userId, node)) {
                 throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无下载权限");
             }
             requireFileNode(node);
             return fileContentAccessService.createDownloadUrl(node, userId);
+        }
+        if (node.getOwnerUserId().equals(userId)) {
+            return createDownloadUrl(requester, fileId);
         }
         // 定向分享只落 share_links + file_share_recipients；节点 shared 标志与
         // file_node_permissions 是早期模型，不能再作为当前分享的授权依据。
@@ -174,16 +178,16 @@ public class FileDownloadService {
         FileNode node = fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(fileId, userId)
                 .orElseGet(() -> fileNodeRepository.findByIdAndDeletedFalse(fileId)
                         .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在")));
-        if (!node.getOwnerUserId().equals(userId)) {
-            if (node.getSpaceType() == SpaceType.SHARED) {
-                if (!sharedSpaceService.canDownload(userId)
-                        && !shareRecipientAccessService.canDownloadRecipientNode(userId, node)) {
-                    throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无下载权限");
-                }
-            } else if (!shareRecipientAccessService.canDownloadRecipientNode(userId, node)) {
-                // 非所有者、非共享空间且没有定向分享关系时按不存在处理，避免存在性探测。
-                throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在");
+        if (node.getSpaceType() == SpaceType.SHARED) {
+            // 共享空间关闭或成员角色撤销后，原上传者同样受共享空间下载权限约束。
+            if (!sharedSpaceService.canDownload(userId)
+                    && !shareRecipientAccessService.canDownloadRecipientNode(userId, node)) {
+                throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无下载权限");
             }
+        } else if (!node.getOwnerUserId().equals(userId)
+                && !shareRecipientAccessService.canDownloadRecipientNode(userId, node)) {
+            // 非所有者、非共享空间且没有定向分享关系时按不存在处理，避免存在性探测。
+            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在");
         }
         requireFileNode(node);
         return node;

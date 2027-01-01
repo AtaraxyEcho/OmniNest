@@ -79,14 +79,12 @@ public class AdminUserDeletionService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "不能删除当前登录账户");
         }
         AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_USER_MANAGE);
-        AuthUser user = authUserRepository.findWithRolesById(userId)
+        AuthUser user = authUserRepository.findWithRolesAndPermissionsById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         if (AuthUserMapper.roleCodes(user).contains(Roles.SUPER_ADMIN)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "超级管理员账户不能删除");
         }
-        if (AuthUserMapper.roleCodes(user).contains(Roles.ADMIN) && !adminActorGuard.isSuperAdmin(actor)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "仅超级管理员可删除管理员账户");
-        }
+        adminActorGuard.requireSuperAdminForAdminTarget(actor, user, "删除管理员账户");
         requireEmptyAccount(user);
         avatarFileId = user.getAvatarFileId();
         // 先撤销全部令牌并保留撤销记录：认证过滤器按撤销记录拒绝已签发

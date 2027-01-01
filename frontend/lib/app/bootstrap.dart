@@ -28,7 +28,10 @@ import 'package:omninest/app/bootstrap_stub.dart'
 
 typedef AppBootstrapLoader = Future<AppBootstrapData> Function();
 
-void bootstrap(Widget Function(AppBootstrapData data) builder) {
+void bootstrap(
+  Widget Function(AppBootstrapData data) builder, {
+  List<String> args = const <String>[],
+}) {
   FlutterError.onError = (details) {
     if (_isBootstrapRouteNoise(details.exception) ||
         impl.isEngineNoise(details.exception)) {
@@ -58,7 +61,7 @@ void bootstrap(Widget Function(AppBootstrapData data) builder) {
       }
       AppImageCachePolicy.configure(PaintingBinding.instance.imageCache);
       // 桌面端先串行确保 windowManager.ensureInitialized()，再并发几何恢复与壳层初始化。
-      unawaited(_bootstrapDesktopWindowAndShell());
+      unawaited(_bootstrapDesktopWindowAndShell(args));
       runApp(AppBootstrapGate(builder: builder, loader: _loadBootstrapData));
     },
     (error, stackTrace) {
@@ -72,11 +75,11 @@ void bootstrap(Widget Function(AppBootstrapData data) builder) {
   );
 }
 
-Future<void> _bootstrapDesktopWindowAndShell() async {
+Future<void> _bootstrapDesktopWindowAndShell(List<String> args) async {
   await ensureDesktopWindowManagerInitialized();
   await Future.wait<void>([
     windowGeometryService.applyStartupGeometry(),
-    bootstrapDesktopShell(),
+    bootstrapDesktopShell(arguments: args),
   ]);
 }
 

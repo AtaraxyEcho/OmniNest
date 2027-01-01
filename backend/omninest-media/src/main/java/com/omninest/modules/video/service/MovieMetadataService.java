@@ -49,7 +49,8 @@ public final class MovieMetadataService {
         original.put("posterFileId", originalPosterFileId == null ? null : originalPosterFileId.toString());
         original.put("posterExternalUrl", posterExternalUrl);
         original.put("metadataStatus", movie.getMetadataStatus());
-        original.put("metadata", metadata);
+        // 必须深拷一份未写入 ORIGINAL_METADATA_KEY 的前态快照，避免自引用循环导致 JSONB 序列化 500。
+        original.put("metadata", new LinkedHashMap<>(metadata));
         metadata.put(ORIGINAL_METADATA_KEY, original);
         movie.setMetadata(metadata);
     }

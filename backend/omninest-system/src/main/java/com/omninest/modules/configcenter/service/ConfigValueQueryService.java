@@ -9,6 +9,8 @@ import com.omninest.modules.configcenter.domain.ConfigEntry;
 import com.omninest.modules.configcenter.repository.ConfigEntryRepository;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -26,6 +28,8 @@ public class ConfigValueQueryService implements ConfigValueProvider {
     private final ConfigEntryRepository configEntryRepository;
     private final CredentialCipher credentialCipher;
     private final RuntimeConfigCache runtimeConfigCache;
+    /** 记录从数据库动态发现的非目录敏感键，防止外层服务把已解密明文回写进 Redis。 */
+    private final Set<String> discoveredSensitiveKeys = ConcurrentHashMap.newKeySet();
 
     public ConfigValueQueryService(
             ConfigEntryRepository configEntryRepository,
@@ -49,6 +53,9 @@ public class ConfigValueQueryService implements ConfigValueProvider {
     public boolean isSensitive(String key) {
         if (key == null || key.isBlank()) {
             return false;
+        }
+        if (discoveredSensitiveKeys.contains(key)) {
+            return true;
         }
         Optional<ConfigDefinition> definition = ConfigDefinitionCatalog.find(key);
         if (definition.isPresent()) {
@@ -94,6 +101,9 @@ public class ConfigValueQueryService implements ConfigValueProvider {
         ConfigEntry entry = entryOptional.get();
         String rawValue = entry.getConfigValue();
         boolean entrySensitive = sensitive || entry.isSensitive();
+        if (entry.isSensitive()) {
+            discoveredSensitiveKeys.add(key);
+        }
         if (entrySensitive && runtimeConfigCache != null && rawValue != null) {
             runtimeConfigCache.put(cipherCacheKey, rawValue);
         }

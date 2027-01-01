@@ -383,6 +383,21 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, UUID> {
             @Param("roleCodes") Collection<String> roleCodes);
 
     /**
+     * 查询一组用户中通过任意角色持有指定管理权限的用户 ID。
+     *
+     * <p>与单用户守卫保持同口径：除内置管理员角色外，挂载管理类权限的自定义高权角色同样受保护。</p>
+     *
+     * @param ids 用户 ID 集合
+     * @param permissionCodes 管理权限编码集合
+     * @return 持有任一指定权限的用户 ID
+     */
+    @Query("select distinct user.id from AuthUser user join user.roles role join role.permissions permission "
+            + "where user.id in :ids and permission.code in :permissionCodes")
+    List<UUID> findIdsHavingAnyPermission(
+            @Param("ids") Collection<UUID> ids,
+            @Param("permissionCodes") Collection<String> permissionCodes);
+
+    /**
      * 批量设置存储配额。
      *
      * <p>逐户 {@code save} 会把整行实体写回，覆盖对账窗口内并发修改的密码、昵称等列；

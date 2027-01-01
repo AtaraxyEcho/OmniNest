@@ -355,4 +355,7 @@ abstract interface class FileDuplicateCleanupRepository {
 /// 多文件打包 ZIP 批量下载能力独立声明，避免既有浏览仓储替身被迫实现归档接口。
 abstract interface class FileBatchDownloadRepository {
   Future<Uint8List> batchDownloadBytes(List<String> fileIds);
+
+  /// 原生平台直接流式写入目标路径，避免将整个 ZIP 缓存在内存中。
+  Future<void> batchDownloadToFile(List<String> fileIds, String savePath);
 }

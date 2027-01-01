@@ -16,6 +16,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
@@ -86,7 +87,9 @@ public class IntegrationAccountService {
             String avatarUrl,
             Map<String, String> credentials
     ) {
+        // 使用 REQUIRES_NEW 隔离每次重试尝试，避免唯一键或乐观锁冲突把外层事务污染为 rollback-only。
         TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+        transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         RuntimeException lastConflict = null;
         for (int attempt = 1; attempt <= SAVE_MAX_ATTEMPTS; attempt++) {
             try {

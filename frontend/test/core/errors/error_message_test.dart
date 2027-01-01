@@ -91,4 +91,37 @@ void main() {
     expect(message.displayMessage, isNotEmpty);
     expect(message.displayMessage, isNot('OPERATION_FAILED'));
   });
+
+  testWidgets('英文界面下缺少 errorName 的中文后端文案不会原样泄漏', (tester) async {
+    late AppLocalizations l10n;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kOmniNestLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Builder(
+          builder: (context) {
+            l10n = AppLocalizations.of(context);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+
+    final message = describeUserFacingError(
+      DioException.badResponse(
+        statusCode: 400,
+        requestOptions: RequestOptions(path: '/files/123'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/files/123'),
+          statusCode: 400,
+          data: {'code': 400, 'message': '文件不存在'},
+        ),
+      ),
+      l10n: l10n,
+    );
+
+    expect(message.message, l10n.errorOperationFailed);
+    expect(message.message, isNot(contains('文件不存在')));
+  });
 }

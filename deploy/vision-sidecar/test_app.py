@@ -689,6 +689,88 @@ class LocalOfflineTtsTest(unittest.TestCase):
             self.assertEqual(413, resp2.status_code)
             self.assertEqual([], called)
 
+    def test_security_hardening_rejects_default_secret_bad_timestamp_and_chunked_analyze(self):
+        # 1. 默认占位符 CHANGE_ME 密钥必须在 lifespan 启动即拒绝
+        with patch.object(app, "SIDECAR_SECRET", "CHANGE_ME_0123456789abcdef0123456789"):
+            async def _enter():
+                async with app.lifespan(app.app):
+                    pass
+            with self.assertRaises(RuntimeError):
+                asyncio.run(_enter())
+
+        secret = "0123456789abcdef0123456789abcdef"
+
+        async def fake_call_next(_request):
+            return app.JSONResponse(status_code=200, content={"ok": True})
+
+        with patch.object(app, "SIDECAR_SECRET", secret):
+            # 2. 超长时间戳必须直接返回 401（防止 float() OverflowError）
+            huge_ts_req = SimpleNamespace(
+                method="POST",
+                url=SimpleNamespace(path="/analyze-content", query=""),
+                headers={
+                    "content-length": "16",
+                    app.SIDECAR_TIMESTAMP_HEADER: "9" * 400,
+                    app.SIDECAR_SIGNATURE_HEADER: "deadbeef",
+                    app.SIDECAR_NONCE_HEADER: "nonce-huge-ts-001",
+                },
+                state=SimpleNamespace(),
+            )
+            resp_ts = asyncio.run(app.guard_analysis_uploads(huge_ts_req, fake_call_next))
+            self.assertEqual(401, resp_ts.status_code)
+
+            # 3. 负 Content-Length 返回 400
+            ts = int(time.time())
+            nonce_neg = "nonce-neg-len-001"
+            sig_neg = app._sidecar_signature(ts, "POST", "/analyze-content", "", nonce_neg)
+            neg_req = SimpleNamespace(
+                method="POST",
+                url=SimpleNamespace(path="/analyze-content", query=""),
+                headers={
+                    "content-length": "-5",
+                    app.SIDECAR_TIMESTAMP_HEADER: str(ts),
+                    app.SIDECAR_SIGNATURE_HEADER: sig_neg,
+                    app.SIDECAR_NONCE_HEADER: nonce_neg,
+                },
+                state=SimpleNamespace(),
+            )
+            resp_neg = asyncio.run(app.guard_analysis_uploads(neg_req, fake_call_next))
+            self.assertEqual(400, resp_neg.status_code)
+
+            # 4. /analyze-content 缺失 Content-Length（chunked 绕过）返回 411
+            nonce_chunked = "nonce-chunked-001"
+            sig_chunked = app._sidecar_signature(ts, "POST", "/analyze-content", "", nonce_chunked)
+            chunked_req = SimpleNamespace(
+                method="POST",
+                url=SimpleNamespace(path="/analyze-content", query=""),
+                headers={
+                    app.SIDECAR_TIMESTAMP_HEADER: str(ts),
+                    app.SIDECAR_SIGNATURE_HEADER: sig_chunked,
+                    app.SIDECAR_NONCE_HEADER: nonce_chunked,
+                },
+                state=SimpleNamespace(),
+            )
+            resp_chunked = asyncio.run(app.guard_analysis_uploads(chunked_req, fake_call_next))
+            self.assertEqual(411, resp_chunked.status_code)
+
+    def test_download_tts_model_rejects_non_https_url(self):
+        import importlib.util
+        import pathlib
+        import tempfile
+
+        script_path = pathlib.Path(__file__).resolve().parent / "scripts" / "download_tts_model.py"
+        spec = importlib.util.spec_from_file_location("download_tts_model", script_path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                mod._install_kokoro(
+                    tmp,
+                    precision="int8",
+                    custom_url="http://example.com/model.tar.bz2",
+                    force=True,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

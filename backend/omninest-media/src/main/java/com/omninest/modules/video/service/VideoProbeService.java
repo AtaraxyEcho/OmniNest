@@ -332,6 +332,11 @@ public class VideoProbeService {
             }
             MediaVideoItem persisted = persistProbeResult(item, probeResult);
             if (persisted != null) {
+                // 门禁 1：外部引用视频不自动触发 AAC 音轨提取任务；
+                // 且将 REQUIRES_NEW 音轨提取任务创建放到探测写事务之外，避免嵌套事务占满连接池。
+                if (!isExternalReference(persisted)) {
+                    triggerAudioExtractIfNeeded(persisted);
+                }
                 log.info("视频探测完成: itemId={}, videoCodec={}, audioCodec={}, resolution={}x{}",
                         persisted.getId(), persisted.getVideoCodec(), persisted.getAudioCodec(),
                         persisted.getResolutionWidth(), persisted.getResolutionHeight());
@@ -359,10 +364,6 @@ public class VideoProbeService {
                     applyProbeResult(target, result);
                     MediaVideoItem saved = videoItemRepository.save(target);
                     MediaVideoItem effective = saved != null ? saved : target;
-                    // 门禁 1：外部引用视频不自动触发 AAC 音轨提取任务。
-                    if (!isExternalReference(effective)) {
-                        triggerAudioExtractIfNeeded(effective);
-                    }
                     recordProbeSyncEvent(effective);
                     return effective;
                 });

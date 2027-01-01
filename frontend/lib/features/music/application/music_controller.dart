@@ -34,6 +34,7 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
   int _playRequestGeneration = 0;
   int _refreshGeneration = 0;
   int _tracksSortGeneration = 0;
+  int _detailSelectionGeneration = 0;
 
   /// 首帧之后待补齐的恢复队列来源，以及取消在途回填的代次。
   _QueueRebuildIntent? _pendingQueueRebuild;

@@ -11,6 +11,7 @@ class WebReaderTtsAudioClipPlayer implements ReaderTtsAudioClipPlayer {
   final web.HTMLAudioElement _audio = web.HTMLAudioElement();
   String? _activeBlobUrl;
   VoidCallback? _activeOnCompleted;
+  void Function(Object error)? _activeOnError;
   int _activeEpoch = -1;
   int _playEpoch = 0;
   bool _disposed = false;
@@ -19,19 +20,26 @@ class WebReaderTtsAudioClipPlayer implements ReaderTtsAudioClipPlayer {
 
   void _ensureListenerBound() {
     if (_endedListener != null) return;
-    void finishActive() {
+    void finishActive({required bool isError}) {
       if (_disposed || _activeEpoch != _playEpoch) return;
       final expectedUrl = _activeBlobUrl;
       if (expectedUrl == null || _audio.src != expectedUrl) return;
-      final cb = _activeOnCompleted;
+      final onCompleted = _activeOnCompleted;
+      final onError = _activeOnError;
       _activeOnCompleted = null;
+      _activeOnError = null;
       _activeEpoch = -1;
       _revokeBlob();
-      cb?.call();
+      if (isError) {
+        // 解码或媒体元素错误不能伪装成正常播完（会导致静默跳句）；交由上层触发系统 TTS 兜底。
+        onError?.call(StateError('Web TTS audio element playback error'));
+      } else {
+        onCompleted?.call();
+      }
     }
 
-    _endedListener = ((web.Event _) => finishActive()).toJS;
-    _errorListener = ((web.Event _) => finishActive()).toJS;
+    _endedListener = ((web.Event _) => finishActive(isError: false)).toJS;
+    _errorListener = ((web.Event _) => finishActive(isError: true)).toJS;
     _audio.addEventListener('ended', _endedListener);
     _audio.addEventListener('error', _errorListener);
   }
@@ -41,6 +49,7 @@ class WebReaderTtsAudioClipPlayer implements ReaderTtsAudioClipPlayer {
     Uint8List bytes, {
     required String contentType,
     required VoidCallback onCompleted,
+    void Function(Object error)? onError,
   }) async {
     if (_disposed || bytes.isEmpty) return;
     final epoch = ++_playEpoch;
@@ -55,6 +64,7 @@ class WebReaderTtsAudioClipPlayer implements ReaderTtsAudioClipPlayer {
     final url = web.URL.createObjectURL(blob);
     _activeBlobUrl = url;
     _activeOnCompleted = onCompleted;
+    _activeOnError = onError;
     _activeEpoch = epoch;
     _audio.src = url;
     _audio.load();
@@ -70,6 +80,7 @@ class WebReaderTtsAudioClipPlayer implements ReaderTtsAudioClipPlayer {
         return;
       }
       _activeOnCompleted = null;
+      _activeOnError = null;
       _activeEpoch = -1;
       _revokeBlob();
       rethrow;
@@ -100,6 +111,7 @@ class WebReaderTtsAudioClipPlayer implements ReaderTtsAudioClipPlayer {
 
   Future<void> _stopInternal({bool clearSrc = true}) async {
     _activeOnCompleted = null;
+    _activeOnError = null;
     _activeEpoch = -1;
     try {
       _audio.pause();

@@ -9,6 +9,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +20,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class MusicMetadataExtractor {
     private static final int MAX_TAG_BYTES = 8 * 1024 * 1024;
+    private static final Set<String> ALLOWED_COVER_MIMES = Set.of(
+            "image/jpeg",
+            "image/png",
+            "image/gif",
+            "image/webp"
+    );
 
     public Metadata extract(InputStream inputStream, String fileName, String mimeType) throws IOException {
         return extract(inputStream, fileName, mimeType, 0L);
@@ -558,14 +565,13 @@ public class MusicMetadataExtractor {
                 mime = "image/png";
                 imageOffset = 4;
             } else {
-                mime = "image/jpeg";
-                imageOffset = 0;
+                return null;
             }
         } else {
             return null;
         }
         byte[] image = Arrays.copyOfRange(data, imageOffset, data.length);
-        return "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(image);
+        return buildSafeCoverDataUrl(mime, image);
     }
 
     // ─── WAV（RIFF INFO chunks）────────────────────────────────────────────
@@ -702,8 +708,7 @@ public class MusicMetadataExtractor {
             int dataLen = int32BE(bytes, pos); pos += 4;
             if (dataLen < 0 || pos + dataLen > end) return null;
             byte[] image = Arrays.copyOfRange(bytes, pos, pos + dataLen);
-            if (image.length == 0) return null;
-            return "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(image);
+            return buildSafeCoverDataUrl(mime, image);
         } catch (RuntimeException e) {
             log.warn("FLAC PICTURE 解析异常: {}", e.getMessage());
             return null;
@@ -748,8 +753,24 @@ public class MusicMetadataExtractor {
         int imageStart = findId3Terminator(frame, descriptionStart, charset);
         if (imageStart < 0 || imageStart >= frame.length) return null;
         byte[] image = Arrays.copyOfRange(frame, imageStart, frame.length);
-        if (image.length == 0 || mime.isBlank()) return null;
-        return "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(image);
+        return buildSafeCoverDataUrl(mime, image);
+    }
+
+    /**
+     * 仅允许安全的栅格图片 MIME 生成内联封面地址，拦截 SVG/HTML 等可执行载荷。
+     */
+    private String buildSafeCoverDataUrl(String rawMime, byte[] image) {
+        if (image == null || image.length == 0 || rawMime == null || rawMime.isBlank()) {
+            return null;
+        }
+        String normalized = rawMime.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+        if ("image/jpg".equals(normalized)) {
+            normalized = "image/jpeg";
+        }
+        if (!ALLOWED_COVER_MIMES.contains(normalized)) {
+            return null;
+        }
+        return "data:" + normalized + ";base64," + Base64.getEncoder().encodeToString(image);
     }
 
     // ─── 通用工具方法 ──────────────────────────────────────────────────────

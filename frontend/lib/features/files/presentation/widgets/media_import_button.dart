@@ -345,6 +345,12 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
             : '';
     final container = ProviderScope.containerOf(context, listen: false);
     final epoch = container.read(sessionEpochProvider);
+    // 捕获业务完成回调与选项：用户在后台上传期间切页卸载按钮后，仍须触发扫描/元数据回调（仅按会话代次隔离账号），
+    // 只在展示轻提示时再检查组件 mounted。
+    final callbackWithOptions = widget.onImportCompleteWithOptions;
+    final callbackWithResult = widget.onImportCompleteWithResult;
+    final fallbackComplete = widget.onImportComplete;
+    final matchMetadata = _matchMetadataForCurrentImport;
     container
         .read(mediaImportQueueProvider.notifier)
         .enqueue(
@@ -355,12 +361,25 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
           titleForFile:
               (file) => '${widget.subsystemDirectory} · ${file.name}$spaceTag',
           onComplete: (result) async {
-            if (!mounted ||
-                !context.mounted ||
+            if (result.imported.isEmpty ||
                 container.read(sessionEpochProvider) != epoch) {
               return;
             }
-            await _handleImportComplete(result, l10n);
+            if (mounted && context.mounted) {
+              await _handleImportComplete(result, l10n);
+              return;
+            }
+            try {
+              if (callbackWithOptions != null) {
+                await callbackWithOptions(result, matchMetadata: matchMetadata);
+              } else if (callbackWithResult != null) {
+                await callbackWithResult(result);
+              } else {
+                await fallbackComplete();
+              }
+            } on Object {
+              // 页面已卸载时静默结束，后续由后台任务状态与同步事件收敛。
+            }
           },
         );
     showDesktopToast(
@@ -700,74 +719,35 @@ class _ImportProgressContent extends StatefulWidget {
 }
 
 class _ImportProgressContentState extends State<_ImportProgressContent> {
-  String _currentFile = '';
-  double _progress = 0;
-  bool _started = false;
-  String? _error;
-  MediaImportCancellationToken _cancellationToken =
-      MediaImportCancellationToken();
+  late final MediaImportBatchRunner _runner;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_startImport());
+    _runner = MediaImportBatchRunner(
+      importService: widget.importService,
+      files: widget.files,
+      subsystemDirectory: widget.subsystemDirectory,
+      spaceType: widget.spaceType,
+      reuseExistingFiles: widget.reuseExistingFiles,
+      formatFailures: _formatFailures,
+      formatError:
+          (error) =>
+              describeUserFacingError(error, l10n: widget.l10n).displayMessage,
+      emptyDirectoryError: widget.l10n.importFailed,
+    );
+    unawaited(_run());
   }
 
-  Future<void> _startImport() async {
-    if (_started) return;
-    _started = true;
-
-    try {
-      final importService = widget.importService;
-
-      // 确保目录存在
-      final parentId = await importService.ensureDefaultDirectory(
-        directoryName: widget.subsystemDirectory,
-        spaceType: widget.spaceType,
-      );
-      if (!mounted) return;
-      _cancellationToken.throwIfCancelled();
-      if (parentId == null) {
-        setState(() => _error = widget.l10n.importFailed);
-        return;
-      }
-
-      // 上传文件
-      final batchResult = await importService.importFilesDetailed(
-        files: widget.files,
-        parentId: parentId,
-        spaceType: widget.spaceType,
-        reuseExistingFiles: widget.reuseExistingFiles,
-        cancellationToken: _cancellationToken,
-        onProgress: (fileName, uploaded, total) {
-          if (mounted) {
-            setState(() {
-              _currentFile = fileName;
-              _progress = total > 0 ? uploaded / total : 0;
-            });
-          }
-        },
-      );
-      if (!mounted) return;
-      if (batchResult.imported.isEmpty) {
-        setState(() => _error = _formatFailures(batchResult));
-        return;
-      }
+  Future<void> _run() async {
+    final batchResult = await _runner.start();
+    if (!mounted) return;
+    if (_runner.value.cancelled) {
+      widget.onClose();
+      return;
+    }
+    if (batchResult != null) {
       await widget.onComplete(batchResult);
-      if (!mounted) return;
-    } on MediaImportCancelledException {
-      if (mounted) widget.onClose();
-    } on Object catch (error) {
-      if (mounted) {
-        setState(
-          () =>
-              _error =
-                  describeUserFacingError(
-                    error,
-                    l10n: widget.l10n,
-                  ).displayMessage,
-        );
-      }
     }
   }
 
@@ -786,7 +766,7 @@ class _ImportProgressContentState extends State<_ImportProgressContent> {
 
   @override
   void dispose() {
-    _cancellationToken.cancel();
+    _runner.dispose();
     super.dispose();
   }
 
@@ -794,88 +774,88 @@ class _ImportProgressContentState extends State<_ImportProgressContent> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.l10n.importUploading,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (_error != null)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _error!,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.error,
-                    fontWeight: FontWeight.w500,
-                  ),
+    return ValueListenableBuilder<MediaImportBatchProgress>(
+      valueListenable: _runner,
+      builder: (context, snapshot, _) {
+        final error = snapshot.error;
+        final progress = snapshot.progress;
+        final currentFile = snapshot.currentFile;
+        return Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.l10n.importUploading,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
-                const SizedBox(height: 18),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+              ),
+              const SizedBox(height: 16),
+              if (error != null)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    FilledButton.tonalIcon(
-                      onPressed: () {
-                        if (!mounted) return;
-                        if (_cancellationToken.isCancelled) {
-                          _cancellationToken = MediaImportCancellationToken();
-                        }
-                        setState(() {
-                          _error = null;
-                          _progress = 0;
-                          _currentFile = '';
-                          _started = false;
-                        });
-                        unawaited(_startImport());
-                      },
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: Text(widget.l10n.coreRetry),
+                    Text(
+                      error,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.error,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
-                    TextButton(
-                      onPressed: widget.onClose,
-                      child: Text(widget.l10n.coreClose),
+                    const SizedBox(height: 18),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.tonalIcon(
+                          onPressed: () {
+                            if (!mounted) return;
+                            _runner.reset();
+                            unawaited(_run());
+                          },
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: Text(widget.l10n.coreRetry),
+                        ),
+                        TextButton(
+                          onPressed: widget.onClose,
+                          child: Text(widget.l10n.coreClose),
+                        ),
+                      ],
                     ),
                   ],
+                )
+              else ...[
+                Text(
+                  currentFile,
+                  style: theme.textTheme.bodyMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 8),
+                LinearProgressIndicator(value: progress > 0 ? progress : null),
+                const SizedBox(height: 4),
+                Text(
+                  '${widget.files.length} ${widget.l10n.importFiles}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextButton.icon(
+                  onPressed: () {
+                    _runner.cancel();
+                    widget.onClose();
+                  },
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  label: Text(widget.l10n.coreCancel),
                 ),
               ],
-            )
-          else ...[
-            Text(
-              _currentFile,
-              style: theme.textTheme.bodyMedium,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 8),
-            LinearProgressIndicator(value: _progress > 0 ? _progress : null),
-            const SizedBox(height: 4),
-            Text(
-              '${widget.files.length} ${widget.l10n.importFiles}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: () {
-                _cancellationToken.cancel();
-                widget.onClose();
-              },
-              icon: const Icon(Icons.close_rounded, size: 18),
-              label: Text(widget.l10n.coreCancel),
-            ),
-          ],
-        ],
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

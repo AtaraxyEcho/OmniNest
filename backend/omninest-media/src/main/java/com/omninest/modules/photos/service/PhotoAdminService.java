@@ -691,28 +691,37 @@ public class PhotoAdminService {
         }
         // 按 ID 游标分批：失败的照片仍留在"缺失"集合里，只靠重查会反复取到同一批。
         int total = (int) Math.min(Integer.MAX_VALUE, photoItemRepository.countMissingCover(ownerUserId));
-        int processed = 0;
+        AtomicInteger processedCounter = new AtomicInteger();
         int regenerated = 0;
         int lastReported = -1;
         try {
-            UUID afterId = new UUID(0L, 0L);
-            while (true) {
-                List<UUID> batch = photoItemRepository.findIdsMissingCoverAfter(
-                        ownerUserId, afterId, PageRequest.of(0, SCAN_PAGE_SIZE));
-                if (batch.isEmpty()) {
-                    break;
+            TaskHeartbeatRunner.Heartbeat heartbeat = taskHeartbeatRunner == null
+                    ? null
+                    : taskHeartbeatRunner.start(
+                            taskId,
+                            () -> PhotoAdminSupport.progressPercent(
+                                    processedCounter.get(),
+                                    Math.max(total, processedCounter.get())));
+            try (TaskHeartbeatRunner.Heartbeat ignored = heartbeat) {
+                UUID afterId = new UUID(0L, 0L);
+                while (true) {
+                    List<UUID> batch = photoItemRepository.findIdsMissingCoverAfter(
+                            ownerUserId, afterId, PageRequest.of(0, SCAN_PAGE_SIZE));
+                    if (batch.isEmpty()) {
+                        break;
+                    }
+                    regenerated += regenerateCoverBatch(ownerUserId, batch);
+                    int processed = processedCounter.addAndGet(batch.size());
+                    int percent = PhotoAdminSupport.progressPercent(processed, Math.max(total, processed));
+                    if (percent != lastReported && (processed % 25 == 0 || processed >= total)) {
+                        taskRecordService.updateProgress(taskId, percent);
+                        lastReported = percent;
+                    }
+                    if (batch.size() < SCAN_PAGE_SIZE) {
+                        break;
+                    }
+                    afterId = batch.get(batch.size() - 1);
                 }
-                regenerated += regenerateCoverBatch(ownerUserId, batch);
-                processed += batch.size();
-                int percent = PhotoAdminSupport.progressPercent(processed, Math.max(total, processed));
-                if (percent != lastReported && (processed % 25 == 0 || processed >= total)) {
-                    taskRecordService.updateProgress(taskId, percent);
-                    lastReported = percent;
-                }
-                if (batch.size() < SCAN_PAGE_SIZE) {
-                    break;
-                }
-                afterId = batch.get(batch.size() - 1);
             }
             final int finalRegenerated = regenerated;
             TransactionTemplate completionTx = transactionTemplate != null

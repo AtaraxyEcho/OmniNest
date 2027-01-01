@@ -536,8 +536,37 @@ class _HostedTimelineBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
     final timeline = state.timeline;
     if (timeline == null) {
+      if (state.timelinePageError != null) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  state.timelinePageError!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.env.inkMuted),
+                ),
+                const SizedBox(height: 12),
+                PhotoHostedPillButton(
+                  icon: Icons.refresh_rounded,
+                  label: l10n.coreRetry,
+                  onTap:
+                      () => unawaited(
+                        ref
+                            .read(photoCenterControllerProvider.notifier)
+                            .loadTimeline(),
+                      ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       return Center(
         child: CircularProgressIndicator.adaptive(
           strokeWidth: 2,
@@ -552,79 +581,104 @@ class _HostedTimelineBody extends ConsumerWidget {
       for (final year in timeline.years)
         for (final month in year.months) (year: year.year, month: month),
     ];
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
-      itemCount: monthRows.length,
-      itemBuilder: (context, index) {
-        final row = monthRows[index];
-        final year = row.year;
-        final month = row.month;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 16, 0, 6),
-              child: Text(
-                DateFormat.yMMMM(
-                  languageCode,
-                ).format(DateTime(year, month.month)).toUpperCase(),
-                style: TextStyle(
-                  fontSize: AppTypography.labelMicro,
-                  height: 1.45,
-                  letterSpacing: 1.5,
-                  fontWeight: FontWeight.w700,
-                  color: context.env.groupLabelInk,
-                ),
-              ),
-            ),
-            SamplePhotoGrid(
-              tiles: [
-                for (final photo in month.previewPhotos)
-                  SamplePhotoTile(
-                    // 多列网格只加载派生缩略图：原图回退会在移动端按全尺寸解码，
-                    // 缩略图未就绪时先显示占位，等任务完成后的列表刷新。
-                    imageUrl: photo.coverUrl,
-                    onTapWithContext: (tileContext) {
-                      PhotoTransitionRegistry.capture(
-                        context: tileContext,
-                        photoId: photo.id,
-                        imageUrl: photo.coverUrl ?? '',
-                        cacheKey: photo.coverCacheKey,
-                        sourceRadius: 0,
-                      );
-                      ref
-                          .read(photoBrowseScopeProvider.notifier)
-                          .set(
-                            month.previewPhotos,
-                            PhotoBrowseSource.timeline,
-                            sourceKey: '$year-${month.month}',
-                          );
-                      context.push('/photos/${photo.id}');
-                    },
-                  ),
-              ],
-            ),
-            // 月份只下发预览，整月内容走 period 页；仅在确有剩余时给跳转。
-            if (month.photoCount > month.previewPhotos.length)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: PhotoHostedPillButton(
-                    icon: Icons.expand_more_rounded,
-                    label: AppLocalizations.of(
-                      context,
-                    ).photosViewAllMonth(month.photoCount),
-                    onTap:
-                        () => unawaited(
-                          context.push('/photos/period/$year/${month.month}'),
-                        ),
-                  ),
-                ),
-              ),
-          ],
-        );
+    if (monthRows.isEmpty) {
+      return Center(
+        child: Text(
+          l10n.photosNoPhotos,
+          style: TextStyle(color: context.env.inkMuted),
+        ),
+      );
+    }
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification is ScrollUpdateNotification &&
+            notification.metrics.pixels >=
+                notification.metrics.maxScrollExtent - 320 &&
+            state.hasMoreTimeline &&
+            !state.isLoadingMoreTimeline) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            unawaited(
+              ref
+                  .read(photoCenterControllerProvider.notifier)
+                  .loadMoreTimeline(),
+            );
+          });
+        }
+        return false;
       },
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
+        itemCount: monthRows.length,
+        itemBuilder: (context, index) {
+          final row = monthRows[index];
+          final year = row.year;
+          final month = row.month;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 16, 0, 6),
+                child: Text(
+                  DateFormat.yMMMM(
+                    languageCode,
+                  ).format(DateTime(year, month.month)).toUpperCase(),
+                  style: TextStyle(
+                    fontSize: AppTypography.labelMicro,
+                    height: 1.45,
+                    letterSpacing: 1.5,
+                    fontWeight: FontWeight.w700,
+                    color: context.env.groupLabelInk,
+                  ),
+                ),
+              ),
+              SamplePhotoGrid(
+                tiles: [
+                  for (final photo in month.previewPhotos)
+                    SamplePhotoTile(
+                      // 多列网格只加载派生缩略图：原图回退会在移动端按全尺寸解码，
+                      // 缩略图未就绪时先显示占位，等任务完成后的列表刷新。
+                      imageUrl: photo.coverUrl,
+                      onTapWithContext: (tileContext) {
+                        PhotoTransitionRegistry.capture(
+                          context: tileContext,
+                          photoId: photo.id,
+                          imageUrl: photo.coverUrl ?? '',
+                          cacheKey: photo.coverCacheKey,
+                          sourceRadius: 0,
+                        );
+                        ref
+                            .read(photoBrowseScopeProvider.notifier)
+                            .set(
+                              month.previewPhotos,
+                              PhotoBrowseSource.timeline,
+                              sourceKey: '$year-${month.month}',
+                            );
+                        context.push('/photos/${photo.id}');
+                      },
+                    ),
+                ],
+              ),
+              // 月份只下发预览，整月内容走 period 页；仅在确有剩余时给跳转。
+              if (month.photoCount > month.previewPhotos.length)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: PhotoHostedPillButton(
+                      icon: Icons.expand_more_rounded,
+                      label: l10n.photosViewAllMonth(month.photoCount),
+                      onTap:
+                          () => unawaited(
+                            context.push('/photos/period/$year/${month.month}'),
+                          ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

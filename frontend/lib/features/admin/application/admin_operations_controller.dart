@@ -285,6 +285,12 @@ final adminConnectorOAuthAppsProvider =
       return ref.watch(adminOperationsApiProvider).listConnectorOAuthApps();
     });
 
+final adminCurrentSessionIdProvider = FutureProvider<String?>((ref) async {
+  ref.watch(sessionEpochProvider);
+  final ids = await ref.watch(adminOperationsApiProvider).currentSessionIds();
+  return ids.isEmpty ? null : ids.first;
+});
+
 final adminSessionsProvider = FutureProvider<AdminSessionManagementView>((ref) {
   ref.watch(sessionEpochProvider);
 
@@ -375,9 +381,9 @@ extension AdminOverviewRefreshIntervalDuration on AdminOverviewRefreshInterval {
   }
 }
 
-/// 概览自动刷新档位状态（autoDispose：概览页卸载后回归默认关闭，
+/// 概览自动刷新档位状态（autoDispose：概览页卸载或切换账号后回归默认关闭，
 /// 重新进入不恢复旧档位，避免无预期的后台轮询）。
-final adminOverviewRefreshIntervalProvider = NotifierProvider<
+final adminOverviewRefreshIntervalProvider = NotifierProvider.autoDispose<
   AdminOverviewRefreshIntervalNotifier,
   AdminOverviewRefreshInterval
 >(AdminOverviewRefreshIntervalNotifier.new);
@@ -385,17 +391,20 @@ final adminOverviewRefreshIntervalProvider = NotifierProvider<
 class AdminOverviewRefreshIntervalNotifier
     extends Notifier<AdminOverviewRefreshInterval> {
   @override
-  AdminOverviewRefreshInterval build() => AdminOverviewRefreshInterval.off;
+  AdminOverviewRefreshInterval build() {
+    ref.watch(sessionEpochProvider);
+    return AdminOverviewRefreshInterval.off;
+  }
 
   void selectInterval(AdminOverviewRefreshInterval value) => state = value;
 }
 
 /// 概览页定时刷新轮询器。
 ///
-/// autoDispose：概览页挂载期间保持 watch 即存活，切走分区即停。
-/// 按所选档位固定间隔失效 summary 与 analytics（错误退避简化为固定
-/// 间隔）；实现参考 git 历史中的 adminMonitoringPollerProvider。
+/// autoDispose：概览页挂载期间保持 watch 即存活，切走分区或切换账号即停。
+/// 按所选档位固定间隔失效 summary 与当前所有活跃窗口的 analytics。
 final adminOverviewPollerProvider = Provider.autoDispose<void>((ref) {
+  ref.watch(sessionEpochProvider);
   final duration =
       ref.watch(adminOverviewRefreshIntervalProvider).pollingDuration;
   if (duration == null) {
@@ -404,7 +413,11 @@ final adminOverviewPollerProvider = Provider.autoDispose<void>((ref) {
   Timer? timer;
   void tick() {
     ref.invalidate(adminConsoleControllerProvider);
-    ref.invalidate(adminAnalyticsProvider(7));
+    final activeDays = ref.read(activeAdminAnalyticsDaysProvider);
+    final daysToRefresh = activeDays.isEmpty ? const [7] : activeDays.toList();
+    for (final days in daysToRefresh) {
+      ref.invalidate(adminAnalyticsProvider(days));
+    }
     timer = Timer(duration, tick);
   }
 

@@ -24,7 +24,13 @@ public class WorkerApplicationRunner implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        runtimeReporter.publish();
+        try {
+            runtimeReporter.publish();
+        } catch (RuntimeException exception) {
+            // 启动阶段单次状态上报失败不应阻断 Worker 进程启动，后续定时心跳会继续重试上报。
+            log.warn("Worker 启动初始运行状态上报失败，将由定时心跳重试: errorType={}",
+                    exception.getClass().getSimpleName(), exception);
+        }
         log.info("OmniNest worker role started");
     }
 }

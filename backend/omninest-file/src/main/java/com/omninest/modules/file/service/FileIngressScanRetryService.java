@@ -24,6 +24,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 文件安全扫描失败和退避重试协调服务。
@@ -121,15 +123,31 @@ public class FileIngressScanRetryService {
     }
 
     private void settleTerminal(FileSecurityScanRequestedEvent event, String title, String message) {
-        ingressLifecycleService.markFailed(event.ingressItemId(), false, "FILE_SECURITY_SCAN_DLQ", title);
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            ingressLifecycleService.markFailedWithinTransaction(
+                    event.ingressItemId(), false, "FILE_SECURITY_SCAN_DLQ", title);
+        } else {
+            ingressLifecycleService.markFailed(
+                    event.ingressItemId(), false, "FILE_SECURITY_SCAN_DLQ", title);
+        }
         rejectSession(event.ingressItemId());
-        notificationPublisher.notifyOrLog(
+        Runnable publishNotification = () -> notificationPublisher.notifyOrLog(
                 event.ownerUserId(),
                 "SECURITY_SCAN_FAILED",
                 title,
                 message,
                 Map.of("ingressItemId", event.ingressItemId().toString())
         );
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    publishNotification.run();
+                }
+            });
+        } else {
+            publishNotification.run();
+        }
     }
 
     private void rejectSession(UUID ingressItemId) {

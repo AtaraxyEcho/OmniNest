@@ -373,13 +373,13 @@ public class PhotoLibraryService {
 
     /**
      * 永久删除回收站中的照片及其源文件。
+     * 不加外层事务：FileDeletionService 内部使用 REQUIRES_NEW 并获取 Redis 分布式锁，外层事务会导致双连接占池死锁。
      *
      * @param ownerUserId 当前用户 ID
      * @param photoId 照片 ID
      * @param cascade 是否允许级联清理其他业务引用
      * @return 永久删除任务 ID
      */
-    @Transactional(rollbackFor = Exception.class)
     public UUID purgePhotoFromTrash(UUID ownerUserId, UUID photoId, boolean cascade) {
         PhotoItem item = photoItemRepository.findTrashedByOwnerUserIdAndId(ownerUserId, photoId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "回收站中不存在该图片"));

@@ -84,7 +84,8 @@ class WebMusicAudioPlayback implements MusicAudioPlayback {
     await _cancelPendingOpen();
     _openCompleter = Completer<void>();
     _openTimeoutTimer = Timer(_openTimeout, () {
-      _completePendingOpen(StateError('音频打开超时: $normalized'));
+      // 错误与日志严禁携带原始签名 URL（含短期 token/预签名参数）。
+      _completePendingOpen(StateError('音频打开超时'));
     });
     _url = normalized;
     _audio.src = normalized;
@@ -93,13 +94,24 @@ class WebMusicAudioPlayback implements MusicAudioPlayback {
       await _openCompleter!.future;
     } on _OpenSupersededException {
       // 快速切歌导致旧打开请求被新请求替代属于正常取消，不记录播放失败。
+      if (_url == normalized) {
+        _url = null;
+      }
       return;
     } on Object catch (error) {
+      // 打开失败后清空 _url，确保重试同一曲目不会误命中已加载快路径。
+      if (_url == normalized) {
+        _url = null;
+      }
       // 打开失败以 `StateError`（超时/加载错误）结束，它不是 `Exception`；
       // 只捕获 `Exception` 会让失败静默逃逸。起播失败由 [play] 自己记录一次。
-      _log('Web 音频打开失败: $error', playbackFailure: true);
+      _log('Web 音频打开失败: ${error.runtimeType}', playbackFailure: true);
       rethrow;
     }
+    // 浏览器执行 audio.load() 后会重置 playbackRate，重新同步已选倍速与音量。
+    _audio.defaultPlaybackRate = _state.speed;
+    _audio.playbackRate = _state.speed;
+    _audio.volume = (_state.volume / 100).clamp(0.0, 1.0);
     // 走 `_updateState` 而不是直接改 `_state`：起播/暂停收敛点在那里。
     _updateState(
       playing: play,
@@ -167,6 +179,7 @@ class WebMusicAudioPlayback implements MusicAudioPlayback {
     if (_disposed || speed <= 0) {
       return;
     }
+    _audio.defaultPlaybackRate = speed;
     _audio.playbackRate = speed;
     _updateState(speed: speed);
   }
@@ -272,7 +285,7 @@ class WebMusicAudioPlayback implements MusicAudioPlayback {
     _audio.onerror =
         ((web.Event _) {
           _completePendingOpen(
-            StateError('音频加载失败(${_audio.error?.code ?? 0}): $_url'),
+            StateError('音频加载失败(${_audio.error?.code ?? 0})'),
           );
         }).toJS;
   }

@@ -276,14 +276,35 @@ class StorageQuotaReservationServiceTest {
         reservation.setReservedBytes(0L);
         when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("EXTERNAL_IMPORT", SOURCE_ID))
                 .thenReturn(Optional.of(reservation));
+        when(userStorageCommand.tryReserveStorage(USER_ID, 300L)).thenReturn(true);
+        when(userStorageCommand.settleStorageReservation(USER_ID, 300L, 300L)).thenReturn(true);
         when(reservationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         service.settle("EXTERNAL_IMPORT", SOURCE_ID, 300L);
 
-        // 过期回收只退回了预留，落库字节仍必须记入已用配额。
-        verify(userStorageCommand).incrementUsage(USER_ID, 300L);
+        // 过期回收退回了预留，延迟落库字节仍必须走原子配额校验再结算，不能无条件 incrementUsage 绕过上限。
+        verify(userStorageCommand).tryReserveStorage(USER_ID, 300L);
+        verify(userStorageCommand).settleStorageReservation(USER_ID, 300L, 300L);
+        verify(userStorageCommand, never()).incrementUsage(any(), anyLong());
         assertThat(reservation.getCommittedBytes()).isEqualTo(300L);
         assertThat(reservation.getStatus()).isEqualTo("COMMITTED");
+    }
+
+    @Test
+    void rejectsLateSettlementAfterReservationExpiredWhenQuotaExhausted() {
+        StorageQuotaReservation reservation = reservation(USER_ID, SOURCE_ID, 512L, true);
+        reservation.setStatus("EXPIRED");
+        reservation.setReservedBytes(0L);
+        when(reservationRepository.findBySourceTypeAndSourceIdForUpdate("UPLOAD", SOURCE_ID))
+                .thenReturn(Optional.of(reservation));
+        when(userStorageCommand.tryReserveStorage(USER_ID, 300L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.settle("UPLOAD", SOURCE_ID, 300L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode())
+                .isEqualTo(ErrorCode.FILE_QUOTA_EXCEEDED);
+        verify(userStorageCommand, never()).incrementUsage(any(), anyLong());
+        verify(reservationRepository, never()).save(any());
     }
 
     @Test

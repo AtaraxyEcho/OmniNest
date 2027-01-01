@@ -282,6 +282,7 @@ services:
     image: redis:8
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD 生产必须非空}
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-128mb}
       TZ: Asia/Shanghai
     command:
       - sh
@@ -291,9 +292,10 @@ services:
           umask 077
           escaped_pass=$$(printf '%s' "$$REDIS_PASSWORD" | sed 's/\\/\\\\/g; s/"/\\"/g')
           printf 'requirepass "%s"\n' "$$escaped_pass" > /tmp/redis.conf
-          exec redis-server /tmp/redis.conf --appendonly yes --maxmemory ${REDIS_MAXMEMORY:-128mb} --maxmemory-policy volatile-lru
+          chown redis:redis /tmp/redis.conf 2>/dev/null || true
+          exec docker-entrypoint.sh redis-server /tmp/redis.conf --appendonly yes --maxmemory "$$REDIS_MAXMEMORY" --maxmemory-policy volatile-lru
         fi
-        exec redis-server --appendonly yes --maxmemory ${REDIS_MAXMEMORY:-128mb} --maxmemory-policy volatile-lru
+        exec docker-entrypoint.sh redis-server --appendonly yes --maxmemory "$$REDIS_MAXMEMORY" --maxmemory-policy volatile-lru
     healthcheck:
       test:
         - CMD-SHELL

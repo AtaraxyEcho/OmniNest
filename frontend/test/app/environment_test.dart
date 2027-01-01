@@ -75,4 +75,14 @@ void main() {
       'https://api.example.com',
     );
   });
+
+  test('configuredApiBaseUrl 末尾带斜杠时保留子路径前缀', () {
+    final env = AppEnvironment.resolve(
+      configuredApiBaseUrl: 'https://nas.example.com/omninest/api/v1/',
+    );
+
+    expect(env.basePrefix, '/omninest/');
+    expect(env.wsBaseUrl, 'wss://nas.example.com/omninest/ws');
+    expect(env.effectiveWebBaseUrl, 'https://nas.example.com/omninest');
+  });
 }

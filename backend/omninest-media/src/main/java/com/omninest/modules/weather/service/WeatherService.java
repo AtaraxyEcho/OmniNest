@@ -28,6 +28,8 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Duration;
@@ -41,6 +43,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -186,21 +189,25 @@ public class WeatherService {
         String baseUrl = config.get("weather.qweather.url");
         String rawLocation = (location != null && !location.isBlank()) ? location.trim()
                 : config.get("weather.location");
-        final String effectiveDisplayName = resolveDisplayName(rawLocation, displayName, config);
+        String effectiveDisplayName = resolveDisplayName(rawLocation, displayName, config);
 
         // 解析位置
         ResolvedWeatherLocation resolved = resolveLocation(rawLocation, config, apiLang);
         if (resolved == null) {
-            // 用户指定位置解析失败，尝试配置中心默认值
+            // 用户指定位置解析失败，尝试配置中心默认值，并同步改用兜底位置展示名，避免把失败城市的名称贴到默认城市天气上。
             String fallbackLocation = config.get("weather.location");
             if (fallbackLocation != null && !fallbackLocation.isBlank()
                     && !fallbackLocation.equals(rawLocation)) {
                 resolved = resolveLocation(fallbackLocation, config, apiLang);
+                if (resolved != null) {
+                    effectiveDisplayName = resolveDisplayName(fallbackLocation, null, config);
+                }
             }
             if (resolved == null) {
                 return WeatherDto.locationNotFound();
             }
         }
+        final String finalDisplayName = effectiveDisplayName;
 
         // 检查天气数据缓存
         final ResolvedWeatherLocation finalResolved = resolved;
@@ -210,7 +217,7 @@ public class WeatherService {
         final String requestKey = cacheKey(finalResolved.latLon(), apiLang);
         WeatherDto cachedWeather = weatherCacheStore.findWeather(requestKey).orElse(null);
         if (cachedWeather != null) {
-            return withLocationName(cachedWeather, effectiveDisplayName);
+            return withLocationName(cachedWeather, finalDisplayName);
         }
 
         // singleflight：同一位置的并发请求复用同一个 Future，防止缓存击穿。
@@ -269,7 +276,7 @@ public class WeatherService {
                             weatherNow, airNow, weather7d, weather24h,
                             finalResolved.locationName() != null && !finalResolved.locationName().isBlank()
                                     ? finalResolved.locationName()
-                                    : effectiveDisplayName,
+                                    : finalDisplayName,
                             apiLang);
                     // 外部接口返回非 200 业务码时 aggregateWeather 返回空对象；
                     // 把空结果写缓存会让一次瞬时故障在整个 TTL 内都表现为"无天气"。
@@ -292,7 +299,7 @@ public class WeatherService {
         try {
             // 等待线程与登记线程使用同一份展示名口径；缓存命中的分支已经补齐，
             // singleflight 等待分支不能直接返回首次请求写入的 locationName。
-            return withLocationName(future.get(6, TimeUnit.SECONDS), effectiveDisplayName);
+            return withLocationName(future.get(6, TimeUnit.SECONDS), finalDisplayName);
         } catch (Exception e) {
             log.warn("天气请求未在超时内完成: location={}", requestKey, e);
             // 不取消共享 future：等待者超时只影响本次调用，后台任务仍可在
@@ -1167,12 +1174,13 @@ public class WeatherService {
             throw new BusinessException(ErrorCode.CONFIG_VALUE_INVALID, "天气服务 JWT 配置不完整");
         }
 
-        String cachedToken = weatherCacheStore.findJwt(credentialId).orElse(null);
+        String jwtCacheKey = jwtCacheKey(credentialId, projectId, privateKeyPem);
+        String cachedToken = weatherCacheStore.findJwt(jwtCacheKey).orElse(null);
         if (cachedToken != null) return cachedToken;
 
         jwtLock.lock();
         try {
-            cachedToken = weatherCacheStore.findJwt(credentialId).orElse(null);
+            cachedToken = weatherCacheStore.findJwt(jwtCacheKey).orElse(null);
             if (cachedToken != null) return cachedToken;
 
             try {
@@ -1195,7 +1203,7 @@ public class WeatherService {
 
                 jwt.sign(new Ed25519Signer(okp));
                 String token = jwt.serialize();
-                weatherCacheStore.saveJwt(credentialId, token);
+                weatherCacheStore.saveJwt(jwtCacheKey, token);
                 return token;
             } catch (BusinessException e) {
                 throw e;
@@ -1204,6 +1212,22 @@ public class WeatherService {
             }
         } finally {
             jwtLock.unlock();
+        }
+    }
+
+    /**
+     * JWT 缓存键纳入 projectId 与私钥指纹，避免仅轮换密钥或项目 ID 时仍命中 Redis 中的旧签名令牌。
+     */
+    private String jwtCacheKey(String credentialId, String projectId, String privateKeyPem) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            digest.update(projectId.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            digest.update(privateKeyPem.getBytes(StandardCharsets.UTF_8));
+            String fingerprint = HexFormat.of().formatHex(digest.digest()).substring(0, 16);
+            return credentialId + ":" + fingerprint;
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 算法不可用", ex);
         }
     }
 

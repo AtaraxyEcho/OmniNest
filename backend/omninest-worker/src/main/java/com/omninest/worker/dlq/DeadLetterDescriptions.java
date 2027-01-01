@@ -3,6 +3,8 @@ package com.omninest.worker.dlq;
 import com.omninest.common.json.JsonSupport;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import tools.jackson.databind.JsonNode;
@@ -18,6 +20,50 @@ import tools.jackson.databind.JsonNode;
 final class DeadLetterDescriptions {
 
     private DeadLetterDescriptions() {
+    }
+
+    /**
+     * 从死信消息头或消息体中提取任务标识；按 taskId -> jobId 逐字段独立解析，
+     * 避免 JSON 含 null/空 taskId 时提前抛错跳过 jobId 兜底。
+     */
+    static Optional<UUID> extractTaskId(Message message, String body) {
+        Object taskIdHeader = message.getMessageProperties().getHeaders().get("taskId");
+        if (taskIdHeader != null) {
+            try {
+                return Optional.of(UUID.fromString(taskIdHeader.toString()));
+            } catch (IllegalArgumentException exception) {
+                log.debug("死信消息头 taskId 无效，继续解析消息体");
+            }
+        }
+        try {
+            JsonNode json = JsonSupport.readTree(body);
+            if (json != null) {
+                Optional<UUID> fromTaskId = parseUuidField(json, "taskId");
+                if (fromTaskId.isPresent()) {
+                    return fromTaskId;
+                }
+                return parseUuidField(json, "jobId");
+            }
+        } catch (RuntimeException exception) {
+            log.debug("死信消息体不包含有效任务标识");
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<UUID> parseUuidField(JsonNode json, String fieldName) {
+        JsonNode node = json.get(fieldName);
+        if (node == null || node.isNull()) {
+            return Optional.empty();
+        }
+        String raw = node.asString();
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(UUID.fromString(raw.trim()));
+        } catch (IllegalArgumentException exception) {
+            return Optional.empty();
+        }
     }
 
     /**

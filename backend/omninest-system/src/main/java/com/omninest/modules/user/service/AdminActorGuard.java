@@ -101,6 +101,20 @@ public class AdminActorGuard {
     }
 
     /**
+     * 实时复核操作者当前是否为有效超级管理员。
+     *
+     * @param actorUserId 操作者用户标识
+     * @return 已加载角色与权限的超级管理员实体
+     */
+    public AuthUser requireFreshSuperAdmin(UUID actorUserId) {
+        AuthUser actor = requireActiveActor(actorUserId);
+        if (!isSuperAdmin(actor)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅超级管理员可执行此操作");
+        }
+        return actor;
+    }
+
+    /**
      * 校验对管理员账户的敏感操作只能由超级管理员发起。
      *
      * <p>普通管理员之间互为同级，改状态、重置验证器或强制吊销会话都足以把对方挡在门外，
@@ -161,8 +175,25 @@ public class AdminActorGuard {
         if (unlimitedRequested) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "仅超级管理员可将存储配额设为无限制");
         }
-        authUserRepository.findWithRolesById(targetUserId)
+        authUserRepository.findWithRolesAndPermissionsById(targetUserId)
                 .ifPresent(target -> requireSuperAdminForAdminTarget(actor, target, "调整管理员的存储配额"));
+    }
+
+    /**
+     * 校验非超级管理员不得授予或配置包含管理特权的权限集合，避免通过自定义角色绕过管理员委派边界。
+     *
+     * @param actor 已由 {@link #requireFreshAdminActor(UUID)} 加载的操作者
+     * @param requestedCodes 待授予或配置的权限编码集合
+     * @param action 操作描述，用于错误文案
+     */
+    public void requireNoAdminManagePermissions(AuthUser actor, Set<String> requestedCodes, String action) {
+        if (isSuperAdmin(actor) || requestedCodes == null || requestedCodes.isEmpty()) {
+            return;
+        }
+        boolean containsAdminPermission = requestedCodes.stream().anyMatch(ADMIN_MANAGE_PERMISSIONS::contains);
+        if (containsAdminPermission) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅超级管理员可" + action);
+        }
     }
 
     /**

@@ -31,4 +31,16 @@ public interface FreshAdminActorVerifier {
     default void requireFreshAdminActor(UUID actorUserId, String requiredPermission) {
         requireFreshAdminActor(actorUserId);
     }
+
+    /**
+     * 校验操作者当前仍是数据库中的有效超级管理员。
+     *
+     * <p>用于保护配置中心集成秘钥、SMTP 测试发信等仅允许超级管理员操作的入口，
+     * 避免已降权的超级管理员在访问令牌过期前继续执行高危写操作。</p>
+     *
+     * @param actorUserId 操作者用户标识
+     */
+    default void requireFreshSuperAdmin(UUID actorUserId) {
+        requireFreshAdminActor(actorUserId);
+    }
 }

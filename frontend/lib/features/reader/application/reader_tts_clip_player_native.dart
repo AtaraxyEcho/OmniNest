@@ -32,6 +32,7 @@ class NativeReaderTtsAudioClipPlayer implements ReaderTtsAudioClipPlayer {
     Uint8List bytes, {
     required String contentType,
     required VoidCallback onCompleted,
+    void Function(Object error)? onError,
   }) async {
     if (_disposed || bytes.isEmpty) return;
     final epoch = ++_playEpoch;

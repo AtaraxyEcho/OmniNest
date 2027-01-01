@@ -17,12 +17,20 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import lombok.extern.slf4j.Slf4j;
 import net.coobird.thumbnailator.Thumbnails;
+import net.coobird.thumbnailator.util.exif.ExifFilterUtils;
+import net.coobird.thumbnailator.util.exif.ExifUtils;
+import net.coobird.thumbnailator.util.exif.Orientation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -46,9 +54,12 @@ public class PhotoThumbnailService {
     private final TempStagingPort tempStagingPort;
     private final WebpThumbnailEncoder webpThumbnailEncoder;
 
+    // 限制大图解码并发：避免多张 50-100MP 高像素图同时在堆内展开触发 Worker OOM。
+    private static final Semaphore DECODE_SEMAPHORE = new Semaphore(2);
     // 1024 长边在高 DPI 屏幕的网格/列表场景达到视网膜级清晰度。
     private static final int MAX_THUMBNAIL_WIDTH = 1024;
     private static final int MAX_THUMBNAIL_HEIGHT = 1024;
+    private static final int SUBSAMPLE_TARGET_EDGE_PX = MAX_THUMBNAIL_WIDTH * 2;
     private static final double JPEG_QUALITY = 0.82;
     private static final int WEBP_QUALITY = 82;
     private static final int GRID_THUMB_MAX_EDGE_PX = 360;
@@ -229,40 +240,71 @@ public class PhotoThumbnailService {
                 log.info("源文件已删除或正在永久删除，跳过缩略图生成: fileNodeId={}", fileNodeId);
                 return null;
             }
-            inputGuard.inspectForDecode(sourceFile, fileName);
+            PhotoInputGuard.ImageDimensions dims = inputGuard.inspectForDecode(sourceFile, fileName);
 
             String targetFileName = JPEG_FILE_NAME;
             String targetMimeType = JPEG_MIME_TYPE;
-            if (isWebpEnabled()) {
-                intermediatePng = createOutputPath("png");
-                Thumbnails.of(sourceFile.toFile())
-                        .size(MAX_THUMBNAIL_WIDTH, MAX_THUMBNAIL_HEIGHT)
-                        .keepAspectRatio(true)
-                        .outputFormat("png")
-                        .toFile(intermediatePng.toFile());
-                Path webpOutput = createOutputPath("webp");
-                if (webpThumbnailEncoder.encode(intermediatePng, webpOutput, WEBP_QUALITY)) {
-                    outputFile = webpOutput;
-                    targetFileName = WEBP_FILE_NAME;
-                    targetMimeType = WEBP_MIME_TYPE;
+            boolean permitAcquired = false;
+            try {
+                DECODE_SEMAPHORE.acquire();
+                permitAcquired = true;
+                BufferedImage preSampled = readSubsampledIfLarge(sourceFile, dims);
+                if (isWebpEnabled()) {
+                    intermediatePng = createOutputPath("png");
+                    if (preSampled != null) {
+                        Thumbnails.of(preSampled)
+                                .size(MAX_THUMBNAIL_WIDTH, MAX_THUMBNAIL_HEIGHT)
+                                .keepAspectRatio(true)
+                                .outputFormat("png")
+                                .toFile(intermediatePng.toFile());
+                    } else {
+                        Thumbnails.of(sourceFile.toFile())
+                                .size(MAX_THUMBNAIL_WIDTH, MAX_THUMBNAIL_HEIGHT)
+                                .keepAspectRatio(true)
+                                .outputFormat("png")
+                                .toFile(intermediatePng.toFile());
+                    }
+                    Path webpOutput = createOutputPath("webp");
+                    if (webpThumbnailEncoder.encode(intermediatePng, webpOutput, WEBP_QUALITY)) {
+                        outputFile = webpOutput;
+                        targetFileName = WEBP_FILE_NAME;
+                        targetMimeType = WEBP_MIME_TYPE;
+                    } else {
+                        deleteQuietly(webpOutput);
+                        log.debug("WebP 子进程编码失败，自动回退 JPEG 缩略图: fileNodeId={}", fileNodeId);
+                        outputFile = createOutputPath("jpg");
+                        Thumbnails.of(intermediatePng.toFile())
+                                .scale(1.0)
+                                .outputFormat("jpg")
+                                .outputQuality(JPEG_QUALITY)
+                                .toFile(outputFile.toFile());
+                    }
                 } else {
-                    deleteQuietly(webpOutput);
-                    log.debug("WebP 子进程编码失败，自动回退 JPEG 缩略图: fileNodeId={}", fileNodeId);
                     outputFile = createOutputPath("jpg");
-                    Thumbnails.of(intermediatePng.toFile())
-                            .scale(1.0)
-                            .outputFormat("jpg")
-                            .outputQuality(JPEG_QUALITY)
-                            .toFile(outputFile.toFile());
+                    if (preSampled != null) {
+                        Thumbnails.of(preSampled)
+                                .size(MAX_THUMBNAIL_WIDTH, MAX_THUMBNAIL_HEIGHT)
+                                .keepAspectRatio(true)
+                                .outputFormat("jpg")
+                                .outputQuality(JPEG_QUALITY)
+                                .toFile(outputFile.toFile());
+                    } else {
+                        Thumbnails.of(sourceFile.toFile())
+                                .size(MAX_THUMBNAIL_WIDTH, MAX_THUMBNAIL_HEIGHT)
+                                .keepAspectRatio(true)
+                                .outputFormat("jpg")
+                                .outputQuality(JPEG_QUALITY)
+                                .toFile(outputFile.toFile());
+                    }
                 }
-            } else {
-                outputFile = createOutputPath("jpg");
-                Thumbnails.of(sourceFile.toFile())
-                        .size(MAX_THUMBNAIL_WIDTH, MAX_THUMBNAIL_HEIGHT)
-                        .keepAspectRatio(true)
-                        .outputFormat("jpg")
-                        .outputQuality(JPEG_QUALITY)
-                        .toFile(outputFile.toFile());
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                log.warn("缩略图解码等待信号量被中断: fileNodeId={}", fileNodeId);
+                return null;
+            } finally {
+                if (permitAcquired) {
+                    DECODE_SEMAPHORE.release();
+                }
             }
 
             if (!fileLifecycleGuard.isOwnedProcessable(ownerUserId, fileNodeId)) {
@@ -366,6 +408,50 @@ public class PhotoThumbnailService {
 
     private String preferredFileName() {
         return isWebpEnabled() ? WEBP_FILE_NAME : JPEG_FILE_NAME;
+    }
+
+    /**
+     * 对超大高像素原图在 ImageReader 解码期直接做子采样并显式保留 EXIF 方向，
+     * 避免先在堆内展开 200-400 MiB 的全尺寸 ARGB BufferedImage。
+     */
+    private BufferedImage readSubsampledIfLarge(Path sourceFile, PhotoInputGuard.ImageDimensions dims)
+            throws IOException {
+        if (dims == null) {
+            return null;
+        }
+        int maxEdge = Math.max(dims.width(), dims.height());
+        if (maxEdge <= SUBSAMPLE_TARGET_EDGE_PX) {
+            return null;
+        }
+        int step = Math.max(2, maxEdge / SUBSAMPLE_TARGET_EDGE_PX);
+        try (ImageInputStream input = ImageIO.createImageInputStream(sourceFile.toFile())) {
+            if (input == null) {
+                return null;
+            }
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) {
+                return null;
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(input, true, false);
+                Orientation orientation = null;
+                try {
+                    orientation = ExifUtils.getExifOrientation(reader, 0);
+                } catch (Exception ignored) {
+                    // 非 JPEG 或缺少 EXIF 元数据时按正向处理
+                }
+                ImageReadParam param = reader.getDefaultReadParam();
+                param.setSourceSubsampling(step, step, 0, 0);
+                BufferedImage sampled = reader.read(0, param);
+                if (sampled != null && orientation != null && orientation != Orientation.TOP_LEFT) {
+                    return ExifFilterUtils.getFilterForOrientation(orientation).apply(sampled);
+                }
+                return sampled;
+            } finally {
+                reader.dispose();
+            }
+        }
     }
 
     private Path createOutputPath(String format) throws IOException {

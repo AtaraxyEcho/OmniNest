@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/features/portal/application/portal_paged_cards.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/data/reader_api.dart';
@@ -290,4 +291,70 @@ void main() {
     expect(api.continueCalls, 2);
     expect(api.recentCalls, 2);
   });
+
+  test('切换账号推进 sessionEpoch 时必须清空 Portal 影视内存缓存，防止跨用户泄露', () async {
+    var currentUser = 'user-a';
+    final apiA = _MergedVideoApi(
+      watching: <MovieContinueWatching>[_movie('secret-a')],
+      recentMovies: <MovieVideoItem>[_libraryMovie('recent-a')],
+    );
+    final apiB = _MergedVideoApi(
+      watching: <MovieContinueWatching>[_movie('public-b')],
+      recentMovies: <MovieVideoItem>[_libraryMovie('recent-b')],
+    );
+    final switchingApi = _SwitchingMovieApi(
+      () => currentUser == 'user-a' ? apiA : apiB,
+    );
+    final container = ProviderContainer(
+      overrides: [movieApiProvider.overrideWithValue(switchingApi)],
+    );
+    addTearDown(container.dispose);
+    final sub1 = container.listen(
+      portalContinueWatchingProvider,
+      (_, _) {},
+      fireImmediately: true,
+    );
+    final sub2 = container.listen(
+      portalVideoPreviewProvider,
+      (_, _) {},
+      fireImmediately: true,
+    );
+    addTearDown(sub1.close);
+    addTearDown(sub2.close);
+
+    final continueA = await container.read(
+      portalContinueWatchingProvider.future,
+    );
+    final previewA = await container.read(portalVideoPreviewProvider.future);
+    expect(continueA.items.map((e) => e.id), ['secret-a']);
+    expect(previewA.items.map((e) => e.id), ['secret-a', 'recent-a']);
+
+    // 模拟用户 A 登出并切换为用户 B：sessionEpochProvider 递增触发 build() 重建。
+    currentUser = 'user-b';
+    container.read(sessionEpochProvider.notifier).bump();
+
+    final continueB = await container.read(
+      portalContinueWatchingProvider.future,
+    );
+    final previewB = await container.read(portalVideoPreviewProvider.future);
+    expect(continueB.items.map((e) => e.id), ['public-b']);
+    expect(previewB.items.map((e) => e.id), ['public-b', 'recent-b']);
+  });
+}
+
+class _SwitchingMovieApi implements MovieApi {
+  _SwitchingMovieApi(this._delegate);
+
+  final MovieApi Function() _delegate;
+
+  @override
+  Future<List<MovieContinueWatching>> continueWatching() =>
+      _delegate().continueWatching();
+
+  @override
+  Future<List<MovieVideoItem>> recent({int days = 30}) =>
+      _delegate().recent(days: days);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

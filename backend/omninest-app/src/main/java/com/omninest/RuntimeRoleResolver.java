@@ -18,6 +18,9 @@ import java.util.stream.Stream;
 final class RuntimeRoleResolver {
 
     private static final String ROLE_KEY = "OMNINEST_ROLE";
+    private static final String RUNTIME_ROLE_ENV_KEY = "OMNINEST_RUNTIME_ROLE";
+    private static final String ROLE_PROPERTY = "omninest.runtime.role";
+    private static final String ROLE_CLI_PREFIX = "--omninest.runtime.role=";
 
     private RuntimeRoleResolver() {
     }
@@ -28,19 +31,59 @@ final class RuntimeRoleResolver {
      * @return 运行角色
      */
     static RuntimeRole resolve() {
+        return resolve(new String[0]);
+    }
+
+    /**
+     * 读取当前进程的运行角色，按 Spring 优先级依次读取命令行参数、JVM 属性、环境变量与 `.env`。
+     *
+     * @param args 启动命令行参数
+     * @return 运行角色
+     */
+    static RuntimeRole resolve(String[] args) {
         return resolve(
-                System.getProperty("omninest.runtime.role"),
-                System.getenv(ROLE_KEY),
+                extractCliRole(args),
+                System.getProperty(ROLE_PROPERTY),
+                firstPresent(System.getenv(RUNTIME_ROLE_ENV_KEY)).orElse(System.getenv(ROLE_KEY)),
                 Path.of(".env")
         );
     }
 
     static RuntimeRole resolve(String systemProperty, String environmentValue, Path dotenvPath) {
-        return firstPresent(systemProperty)
+        return resolve(null, systemProperty, environmentValue, dotenvPath);
+    }
+
+    static RuntimeRole resolve(
+            String cliArgument,
+            String systemProperty,
+            String environmentValue,
+            Path dotenvPath
+    ) {
+        return firstPresent(cliArgument)
+                .or(() -> firstPresent(systemProperty))
                 .or(() -> firstPresent(environmentValue))
                 .or(() -> readDotenvValue(dotenvPath))
                 .map(RuntimeRole::from)
                 .orElse(RuntimeRole.API);
+    }
+
+    private static String extractCliRole(String[] args) {
+        if (args == null) {
+            return null;
+        }
+        String matched = null;
+        for (int index = 0; index < args.length; index++) {
+            String arg = args[index];
+            if (arg == null) {
+                continue;
+            }
+            if (arg.startsWith(ROLE_CLI_PREFIX)) {
+                matched = arg.substring(ROLE_CLI_PREFIX.length());
+            } else if ("--omninest.runtime.role".equals(arg) && index + 1 < args.length) {
+                matched = args[++index];
+            }
+        }
+        return matched;
     }
 
     private static Optional<String> firstPresent(String value) {

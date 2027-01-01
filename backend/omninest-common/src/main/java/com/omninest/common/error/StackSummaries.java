@@ -14,11 +14,15 @@ public final class StackSummaries {
     private static final int MAX_CHARS = 2000;
 
     private static final Pattern BEARER_TOKEN = Pattern.compile(
-            "(?i)(bearer\\s+)[A-Za-z0-9._\\-]+");
+            "(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*");
+
+    private static final Pattern BASIC_TOKEN = Pattern.compile(
+            "(?i)(basic\\s+)[A-Za-z0-9+/=_-]+");
 
     private static final Pattern SENSITIVE_ASSIGNMENT = Pattern.compile(
             "(?i)\\b(password|passwd|pwd|token|secret|secret_key|secretkey|access_key|accesskey|"
-                    + "api_key|apikey|authorization|credential|private_key)\\b(\\s*[=:]\\s*)([^\\s,;\"']+)");
+                    + "api_key|apikey|authorization|credential|private_key)\\b(\\s*[=:]\\s*)"
+                    + "(?:(?:Bearer|Basic|Digest|Token)\\s+)?([^\\s,;\"']+)");
 
     private static final Pattern JWT_LIKE = Pattern.compile(
             "\\beyJ[A-Za-z0-9_\\-]{10,}\\.[A-Za-z0-9_\\-]{5,}(?:\\.[A-Za-z0-9_\\-]{5,})?\\b");
@@ -61,6 +65,7 @@ public final class StackSummaries {
             return "";
         }
         String result = BEARER_TOKEN.matcher(raw).replaceAll("$1***");
+        result = BASIC_TOKEN.matcher(result).replaceAll("$1***");
         result = SENSITIVE_ASSIGNMENT.matcher(result).replaceAll("$1$2***");
         result = JWT_LIKE.matcher(result).replaceAll("***");
         result = LONG_HEX_SECRET.matcher(result).replaceAll("***");

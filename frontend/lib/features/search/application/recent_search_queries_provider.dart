@@ -25,9 +25,10 @@ class RecentSearchQueriesNotifier extends Notifier<List<String>> {
     final userId = ref.watch(
       authSessionProvider.select((async) => async.asData?.value.user?.id),
     );
-    _mutationEpoch = 0;
+    // 单调递增代际而非归零：防止账号切换期间在途的旧 _hydrate(keyA, 0) 命中 0 == 0 污染新账号历史。
+    final expectedEpoch = ++_mutationEpoch;
     final key = _keyForUser(userId);
-    unawaited(_hydrate(key, 0));
+    unawaited(_hydrate(key, expectedEpoch));
     return const [];
   }
 
@@ -35,6 +36,11 @@ class RecentSearchQueriesNotifier extends Notifier<List<String>> {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!ref.mounted || _mutationEpoch != expectedEpoch) {
+        return;
+      }
+      final currentUserId =
+          ref.read(authSessionProvider).asData?.value.user?.id;
+      if (_keyForUser(currentUserId) != key) {
         return;
       }
       final saved = prefs.getStringList(key);

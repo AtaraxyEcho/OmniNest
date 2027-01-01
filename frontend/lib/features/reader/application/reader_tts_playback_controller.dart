@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart'
         defaultTargetPlatform,
         kDebugMode,
         kIsWeb;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:omninest/features/reader/application/reader_tts_media_session.dart';
 import 'package:omninest/features/reader/application/reader_tts_speed_controller.dart';
@@ -700,6 +701,13 @@ class ReaderTtsPlaybackController extends ChangeNotifier {
     final normalized = speed.clamp(0.5, 2.0);
     if ((_displaySpeed - normalized).abs() < 0.001) return;
     _displaySpeed = normalized;
+    // build() 阶段同步通知 ListenableBuilder 会触发 setState-during-build 断言，
+    // 若处于帧构建回调期则延后至帧末通知。
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _notifySafe());
+      return;
+    }
     _notifySafe();
   }
 
@@ -738,10 +746,26 @@ class ReaderTtsPlaybackController extends ChangeNotifier {
         rawText,
         sourceCharOffsets: sourceCharOffsets,
       );
-      if (_state != TtsState.stopped || _waitingNextChapter) {
+      if (_state == TtsState.playing || _waitingNextChapter) {
         _chunkIndex = 0;
         _waitingNextChapter = false;
         unawaited(_restartForNewText());
+      } else if (_state == TtsState.paused) {
+        // 暂停态翻章时只停止底层引擎并重置到新章起始句，绝不自动恢复发声。
+        _speakEpoch++;
+        _activeUtteranceEpoch = -1;
+        _waitingNextChapter = false;
+        _chunkIndex =
+            preferredStartCharOffset != null
+                ? findSentenceIndexForCharOffset(
+                  _chunks,
+                  preferredStartCharOffset,
+                )
+                : 0;
+        _clearHighlight();
+        _setStateAndNotify(TtsState.stopped);
+        unawaited(_engine.stop());
+        unawaited(_mediaSessionClient.deactivate());
       } else {
         _chunkIndex =
             preferredStartCharOffset != null
@@ -1132,16 +1156,18 @@ class ReaderTtsPlaybackController extends ChangeNotifier {
     _chunkIndex = index;
     final epoch = expectedEpoch ?? ++_speakEpoch;
     _activeUtteranceEpoch = epoch;
-    // 在播放当前句的同时通知引擎预合成接下来 2 句，实现神经语音句间零停顿。
+    // 先触发当前句合成（同步置位 _speakingFetchActive），再排队预合成接下来 2 句，
+    // 防止单槽本地 TTS 侧车在当前句发出前被预合成请求抢占导致 503 降级冷却。
     final upcoming = <String>[
       if (index + 1 < _chunks.length) _chunks[index + 1].text,
       if (index + 2 < _chunks.length) _chunks[index + 2].text,
     ];
-    if (upcoming.isNotEmpty) {
-      _engine.prefetchUpcoming(upcoming);
-    }
     try {
-      await _engine.speak(_chunks[index].text);
+      final speakFuture = _engine.speak(_chunks[index].text);
+      if (upcoming.isNotEmpty) {
+        _engine.prefetchUpcoming(upcoming);
+      }
+      await speakFuture;
     } on Object catch (e) {
       if (kDebugMode) readerDebugLog('TTS: speak chunk failed: $e');
       if (epoch == _speakEpoch) {

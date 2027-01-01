@@ -253,6 +253,7 @@ class PhotoGridImagePipeline {
   }
 
   Future<void> _runWorker(_QueuedLoad primary, _InFlightGroup group) async {
+    final epoch = _cacheEpoch;
     try {
       final bytes = await _bytesFetcher(
         diskKey: primary.diskKey,
@@ -262,6 +263,7 @@ class PhotoGridImagePipeline {
       );
       if (bytes == null ||
           bytes.isEmpty ||
+          epoch != _cacheEpoch ||
           group.cancelToken.isCancelled ||
           group.listeners.every((t) => t.cancelled)) {
         _notifyFailed(group.listeners);
@@ -275,6 +277,14 @@ class PhotoGridImagePipeline {
         _notifyFailed(group.listeners);
         return;
       }
+      // 解码期间若已登出清缓存或取消，立即释放位图避免把前账号缩略图回填进内存缓存。
+      if (epoch != _cacheEpoch ||
+          group.cancelToken.isCancelled ||
+          group.listeners.every((t) => t.cancelled)) {
+        image.dispose();
+        _notifyFailed(group.listeners);
+        return;
+      }
       _putMemory(primary.cacheKey, primary.photoId, image);
       for (final listener in List<_QueuedLoad>.of(group.listeners)) {
         if (!listener.cancelled) {
@@ -284,7 +294,9 @@ class PhotoGridImagePipeline {
     } on Object {
       _notifyFailed(group.listeners);
     } finally {
-      _inFlightByKey.remove(primary.cacheKey);
+      if (identical(_inFlightByKey[primary.cacheKey], group)) {
+        _inFlightByKey.remove(primary.cacheKey);
+      }
       _activeWorkers--;
       _pump();
     }
@@ -364,8 +376,11 @@ class PhotoGridImagePipeline {
     }
   }
 
+  int _cacheEpoch = 0;
+
   /// 登出或切换账号时清空内存位图缓存，避免跨账号残留。
   void clearMemoryCache() {
+    _cacheEpoch++;
     for (final task in _lifoQueue) {
       task.cancelled = true;
     }

@@ -15,6 +15,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/app/theme/feature/reader_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/network/api_url_resolver.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/reader/application/reader_opds_providers.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
@@ -50,13 +51,24 @@ class _ReaderOpdsTokensSectionState
 
   String _fullEndpoint(String path) {
     final env = ref.read(appEnvironmentProvider);
-    final base = (env?.apiBaseUrl ?? '').trim().replaceAll(RegExp(r'/+$'), '');
-    if (base.isEmpty) return path;
-    final cleanBase =
-        base.endsWith('/api/v1')
-            ? base.substring(0, base.length - '/api/v1'.length)
-            : base;
-    return '$cleanBase$path';
+    final apiBaseUrl = (env?.apiBaseUrl ?? '').trim();
+    if (apiBaseUrl.isNotEmpty) {
+      final resolved = resolveServerApiUrl(apiBaseUrl, path);
+      final parsed = Uri.tryParse(resolved);
+      if (parsed != null && parsed.hasScheme) {
+        return resolved;
+      }
+    }
+    final webBase = (env?.effectiveWebBaseUrl ?? '').trim().replaceAll(
+      RegExp(r'/+$'),
+      '',
+    );
+    final parsedWebBase = Uri.tryParse(webBase);
+    if (parsedWebBase != null && parsedWebBase.hasScheme) {
+      final normalizedPath = path.startsWith('/') ? path : '/$path';
+      return '$webBase$normalizedPath';
+    }
+    return path;
   }
 
   Future<void> _copyText(String text, String label) async {

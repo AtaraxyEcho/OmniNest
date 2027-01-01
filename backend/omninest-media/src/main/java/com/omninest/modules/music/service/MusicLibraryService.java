@@ -65,6 +65,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 提供本地音乐曲库查询、收藏、历史和资源转换能力。
@@ -772,8 +774,8 @@ public class MusicLibraryService {
 
     private void savePlayHistory(UUID ownerUserId, MusicPlayHistory history) {
         playHistoryRepository.save(history);
-        // 播放历史改变音乐仪表盘的历史计数与最近播放列表，需失效缓存。
-        readThroughCache.invalidate("omninest:dashboard:music:" + ownerUserId);
+        // 播放历史改变音乐仪表盘的历史计数与最近播放列表，提交后再失效缓存，避免事务内 Redis I/O 占用连接池或在回滚时误删缓存。
+        invalidateDashboardCacheAfterCommit(ownerUserId);
         syncEventService.record(
                 ownerUserId,
                 SyncScope.MUSIC,

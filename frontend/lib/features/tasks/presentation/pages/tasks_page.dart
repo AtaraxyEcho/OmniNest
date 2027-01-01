@@ -344,7 +344,9 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
     final ownActiveCount =
         (summary?.activeCount ??
             visibleOwnTasks
-                .where((t) => t.isRunning || t.isQueued || t.isPending)
+                .where(
+                  (t) => t.isRunning || t.isQueued || t.status == 'PENDING',
+                )
                 .length) +
         visibleImports.where((t) => t.isActive).length +
         uploads;
@@ -968,7 +970,7 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
                     isActive:
                         filteredTasks[i].isRunning ||
                         filteredTasks[i].isQueued ||
-                        filteredTasks[i].isPending,
+                        filteredTasks[i].status == 'PENDING',
                     isFailed:
                         filteredTasks[i].isFailed ||
                         filteredTasks[i].status == 'RETRY_WAIT',
@@ -976,8 +978,7 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
                     statusLabel: _ownStatusLabel(l10n, filteredTasks[i]),
                     onTap: () => _showTaskDetails(context, filteredTasks[i]),
                     onRetry:
-                        filteredTasks[i].isFailed ||
-                                filteredTasks[i].status == 'RETRY_WAIT'
+                        filteredTasks[i].canRetry
                             ? () =>
                                 unawaited(_retryOwnTask(filteredTasks[i].id))
                             : null,

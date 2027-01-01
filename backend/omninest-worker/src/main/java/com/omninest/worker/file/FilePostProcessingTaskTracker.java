@@ -123,6 +123,16 @@ public class FilePostProcessingTaskTracker {
     }
 
     /**
+     * 兜底释放任务的心跳租约；当 {@link #handleFailure} 因数据库不可用无法开启事务时，
+     * 消费者必须在 finally 中调用本方法防止虚拟线程与内存映射泄漏。
+     *
+     * @param taskId 任务 ID
+     */
+    public void releaseHeartbeat(UUID taskId) {
+        stopHeartbeat(taskId);
+    }
+
+    /**
      * 释放任务的心跳租约；租约不存在时为空操作。
      *
      * @param taskId 任务 ID

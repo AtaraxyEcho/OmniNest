@@ -127,11 +127,12 @@ public class FileFavoriteService {
                 .filter(node -> !SourceType.isHiddenFromFileManager(node.getSourceType()))
                 .toList();
         boolean sharedSpaceVisible = candidates.stream()
-                .anyMatch(node -> !Objects.equals(node.getOwnerUserId(), ownerUserId))
+                .anyMatch(node -> node.getSpaceType() == SpaceType.SHARED)
                 && sharedSpaceService.canBrowse(ownerUserId);
         List<FileNode> nodes = candidates.stream()
-                .filter(node -> Objects.equals(node.getOwnerUserId(), ownerUserId)
-                        || (sharedSpaceVisible && node.getSpaceType() == SpaceType.SHARED))
+                .filter(node -> node.getSpaceType() == SpaceType.SHARED
+                        ? sharedSpaceVisible
+                        : Objects.equals(node.getOwnerUserId(), ownerUserId))
                 .toList();
         if (nodes.isEmpty()) {
             return List.of();

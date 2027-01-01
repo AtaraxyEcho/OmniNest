@@ -209,19 +209,6 @@ class _DesktopSessionsPanel extends StatelessWidget {
   }
 }
 
-String? _inferCurrentSessionId(
-  List<AdminSessionItem> items,
-  String? currentUserId,
-) {
-  if (currentUserId == null || currentUserId.isEmpty) return null;
-  for (final item in items) {
-    if (item.userId == currentUserId && item.isActive) {
-      return item.id;
-    }
-  }
-  return null;
-}
-
 String _statusLabel(AppLocalizations l10n, String status) {
   return switch (status) {
     'ACTIVE' => l10n.adminSessionStatusActive,
@@ -331,7 +318,7 @@ class _DesktopSessionRow extends StatelessWidget {
                     style: DesktopType.numeric(skin.text3),
                   ),
                   const SizedBox(width: 10),
-                  if (session.isActive)
+                  if (session.isActive && !isCurrent)
                     DesktopButton(
                       label: l10n.adminRevokeSession,
                       variant: DesktopButtonVariant.ghost,

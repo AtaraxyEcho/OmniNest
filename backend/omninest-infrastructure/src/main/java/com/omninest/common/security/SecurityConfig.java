@@ -4,6 +4,7 @@ import com.omninest.common.api.ApiResponse;
 import com.omninest.common.config.SecurityProperties;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.json.JsonSupport;
+import com.omninest.common.ratelimit.RateLimitService;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -143,9 +144,10 @@ public class SecurityConfig {
 
     @Bean
     OpdsBasicTokenAuthFilter opdsBasicTokenAuthFilter(
-            ObjectProvider<OpdsTokenAuthenticator> authenticatorProvider
+            ObjectProvider<OpdsTokenAuthenticator> authenticatorProvider,
+            ObjectProvider<RateLimitService> rateLimitServiceProvider
     ) {
-        return new OpdsBasicTokenAuthFilter(authenticatorProvider);
+        return new OpdsBasicTokenAuthFilter(authenticatorProvider, rateLimitServiceProvider);
     }
 
     @Bean

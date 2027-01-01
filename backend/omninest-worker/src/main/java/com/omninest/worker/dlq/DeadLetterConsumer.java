@@ -1,7 +1,6 @@
 package com.omninest.worker.dlq;
 
 import com.omninest.worker.support.ConsumerAckSupport;
-import com.omninest.common.json.JsonSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.task.service.TaskRecordService;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
@@ -20,7 +19,6 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 
 /**
  * 死信队列消费者，解析消息中的任务标识并委托任务服务更新状态。
@@ -59,19 +57,23 @@ public class DeadLetterConsumer {
             String exchange = message.getMessageProperties().getReceivedExchange();
             String routingKey = message.getMessageProperties().getReceivedRoutingKey();
             log.error("收到死信消息: exchange={}, routingKey={}, bodyLength={}", exchange, routingKey, body.length());
-            Optional<UUID> taskId = extractTaskId(message, body);
+            Optional<UUID> taskId = DeadLetterDescriptions.extractTaskId(message, body);
             if (taskId.isPresent()) {
                 String description = DeadLetterDescriptions.describe(message, body, routingKey);
                 boolean updated = taskRecordService.markDeadLetter(
                         taskId.get(), description, DeadLetterDescriptions.stackSummary(body));
                 if (updated) {
-                    if (domainFailureConverger != null) {
-                        taskRecordService.findTaskRecord(taskId.get()).ifPresent(record ->
-                                domainFailureConverger.converge(record.getTaskType(), taskId.get(), description));
-                    }
                     log.info("任务状态已更新为 DLQ: taskId={}", taskId.get());
                 } else {
                     log.warn("死信消息关联的任务不存在或已处于终态: taskId={}", taskId.get());
+                }
+                // Outbox 派发耗尽时已提前把 sys_tasks 置为 DLQ（markDeadLetter 返回 false），
+                // 或瞬态 DB 异常重投后 updated 也为 false；所有领域收敛器均幂等，DLQ 终态一律触发收敛。
+                if (domainFailureConverger != null) {
+                    taskRecordService.findTaskRecord(taskId.get())
+                            .filter(record -> updated || "DLQ".equals(record.getStatus()))
+                            .ifPresent(record -> domainFailureConverger.converge(
+                                    record.getTaskType(), taskId.get(), description));
                 }
             } else {
                 flagUntrackedIndexDeadLetter(message, routingKey);
@@ -111,28 +113,5 @@ public class DeadLetterConsumer {
             return keys.get(0) == null ? null : keys.get(0).toString();
         }
         return null;
-    }
-
-    private Optional<UUID> extractTaskId(Message message, String body) {
-        Object taskIdHeader = message.getMessageProperties().getHeaders().get("taskId");
-        if (taskIdHeader != null) {
-            try {
-                return Optional.of(UUID.fromString(taskIdHeader.toString()));
-            } catch (IllegalArgumentException exception) {
-                log.debug("死信消息头 taskId 无效，继续解析消息体");
-            }
-        }
-        try {
-            JsonNode json = JsonSupport.readTree(body);
-            if (json != null && json.has("taskId")) {
-                return Optional.of(UUID.fromString(json.path("taskId").asString()));
-            }
-            if (json != null && json.has("jobId")) {
-                return Optional.of(UUID.fromString(json.path("jobId").asString()));
-            }
-        } catch (RuntimeException exception) {
-            log.debug("死信消息体不包含有效任务标识");
-        }
-        return Optional.empty();
     }
 }

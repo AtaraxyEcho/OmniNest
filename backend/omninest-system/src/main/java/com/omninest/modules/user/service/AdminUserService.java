@@ -180,7 +180,7 @@ public class AdminUserService {
             String email,
             Boolean requirePasswordChange) {
         AuthUser actor = adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId(), Permissions.SYSTEM_USER_MANAGE);
-        AuthUser target = authUserRepository.findWithRolesById(userId)
+        AuthUser target = authUserRepository.findWithRolesAndPermissionsById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         adminActorGuard.requireSuperAdminForAdminTarget(actor, target, "修改管理员账户资料");
         boolean revokeSessions = Boolean.TRUE.equals(requirePasswordChange)
@@ -254,7 +254,7 @@ public class AdminUserService {
      */
     private AuthUserDto executeUpdateUserStatus(UUID userId, String rawStatus) {
         AuthUser actor = adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId(), Permissions.SYSTEM_USER_MANAGE);
-        AuthUser user = authUserRepository.findWithRolesById(userId)
+        AuthUser user = authUserRepository.findWithRolesAndPermissionsById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         if (AuthUserMapper.roleCodes(user).contains(Roles.SUPER_ADMIN)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "超级管理员状态不能通过管理端修改");
@@ -291,13 +291,13 @@ public class AdminUserService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "不能通过管理端重置自己的密码");
         }
         AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_USER_MANAGE);
-        AuthUser target = authUserRepository.findWithRolesById(userId)
+        AuthUser target = authUserRepository.findWithRolesAndPermissionsById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         adminActorGuard.requireSuperAdminForAdminTarget(actor, target, "重置管理员密码");
         passwordPolicy.validate(target.getUsername(), newPassword);
         String passwordHash = passwordEncoder.encode(newPassword);
         transactionTemplate.executeWithoutResult(status -> {
-            AuthUser managed = authUserRepository.findWithRolesById(userId)
+            AuthUser managed = authUserRepository.findWithRolesAndPermissionsById(userId)
                     .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
             if (actorUserId.equals(managed.getId())) {
                 throw new BusinessException(ErrorCode.FORBIDDEN, "不能通过管理端重置自己的密码");
@@ -332,7 +332,7 @@ public class AdminUserService {
     @Transactional(rollbackFor = Exception.class)
     public void resetTwoFactor(UUID userId) {
         AuthUser actor = adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId(), Permissions.SYSTEM_USER_MANAGE);
-        AuthUser user = authUserRepository.findWithRolesById(userId)
+        AuthUser user = authUserRepository.findWithRolesAndPermissionsById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         adminActorGuard.requireSuperAdminForAdminTarget(actor, user, "重置管理员两步验证");
         twoFactorService.resetByAdmin(user.getId());
@@ -391,7 +391,7 @@ public class AdminUserService {
     @Transactional(rollbackFor = Exception.class)
     public AuthUserDto updateUserRoles(UUID userId, Set<String> requestedRoles) {
         AuthUser actor = adminActorGuard.requireFreshAdminActor(currentUserContext.requireCurrentUserId(), Permissions.SYSTEM_USER_MANAGE);
-        AuthUser user = authUserRepository.findWithRolesById(userId)
+        AuthUser user = authUserRepository.findWithRolesAndPermissionsById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "用户不存在"));
         if (AuthUserMapper.roleCodes(user).contains(Roles.SUPER_ADMIN)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "超级管理员角色不能通过管理端修改");
@@ -433,8 +433,14 @@ public class AdminUserService {
         if (normalized.length() > MAX_SEARCH_LENGTH) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "搜索条件长度不能超过 200 个字符");
         }
-        // 剥离 LIKE 通配符，避免管理端搜索被构造成全表模糊扫描
-        String sanitized = normalized.replace("%", "").replace("_", "");
+        // 剥离 LIKE 通配符与转义反斜杠；仅含通配符的输入视为空搜索，避免退化为全表模糊扫描。
+        String sanitized = normalized
+                .replace("\\", "")
+                .replace("%", "")
+                .replace("_", "");
+        if (sanitized.isEmpty()) {
+            return "";
+        }
         return "%" + sanitized + "%";
     }
 
@@ -497,6 +503,7 @@ public class AdminUserService {
                 .flatMap(Set::stream)
                 .collect(Collectors.toCollection(HashSet::new));
         adminActorGuard.requireGrantWithinActorScope(actor, grantedPermissions);
+        adminActorGuard.requireNoAdminManagePermissions(actor, grantedPermissions, "授予包含管理权限的角色");
         return roles;
     }
 

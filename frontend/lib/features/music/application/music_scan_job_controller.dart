@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/data/music_api.dart';
@@ -62,7 +63,13 @@ class MusicScanJobController extends Notifier<MusicScanJobState> {
 
   @override
   MusicScanJobState build() {
-    ref.onDispose(_cancelTimer);
+    ref.watch(sessionEpochProvider);
+    _pollGeneration++;
+    _cancelTimer();
+    ref.onDispose(() {
+      _pollGeneration++;
+      _cancelTimer();
+    });
     return const MusicScanJobState();
   }
 

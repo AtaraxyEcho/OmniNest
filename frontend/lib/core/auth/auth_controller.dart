@@ -132,7 +132,15 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
   @override
   Future<AuthSessionState> build() async {
     ref.onDispose(() => _refreshTimer?.cancel());
+    final generation = _sessionGeneration;
     var restored = await _restoreWithRetry();
+    // 冷启动恢复（最长 12s）可能慢于 8s BootGate：期间若已触发登出、新登录或销毁，
+    // 严禁重新激活 SessionGate、调度旧定时刷新或覆盖新会话状态。
+    if (!ref.mounted ||
+        _rejectSessionWrites ||
+        _sessionGeneration != generation) {
+      return state.value ?? const AuthSessionState.unauthenticated();
+    }
     if (restored.session != null) {
       _pendingTransientRecovery = false;
       ref.read(sessionGateProvider).markActive();
@@ -276,9 +284,12 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
           devLog('等待同账号在途登出清理超时: ${error.runtimeType}');
         }
       }
-      if (_sessionGeneration != loginGeneration) {
+      if (!ref.mounted || _sessionGeneration != loginGeneration) {
         return;
       }
+    }
+    if (!ref.mounted) {
+      return;
     }
     // 登录建立新会话：放行后续写入，并撤销可能仍在途的登出拒绝。
     _rejectSessionWrites = false;
@@ -297,9 +308,12 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
           devLog('换号清理上一账号离线数据失败: ${error.runtimeType}');
         }
       }
-      if (_sessionGeneration != loginGeneration) {
+      if (!ref.mounted || _sessionGeneration != loginGeneration) {
         return;
       }
+    }
+    if (!ref.mounted) {
+      return;
     }
     await _saveSession(session, expectedGeneration: loginGeneration);
     if (_sessionGeneration != loginGeneration) {

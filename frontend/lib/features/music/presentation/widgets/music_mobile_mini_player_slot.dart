@@ -72,6 +72,7 @@ class _MusicMobileMiniPlayerSlotState
   Timer? _pressTimer;
 
   bool? _lastReportedVisible;
+  MusicAudioPlayback? _boundPlayer;
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<Duration>? _durationSubscription;
   Duration _position = Duration.zero;
@@ -242,6 +243,12 @@ class _MusicMobileMiniPlayerSlotState
 
   @override
   Widget build(BuildContext context) {
+    final player = ref.watch(
+      musicPlaybackSessionProvider.select((session) => session.player),
+    );
+    if (!identical(_boundPlayer, player)) {
+      _bindPlayer(player);
+    }
     ref.listen<(String?, String?, bool)>(
       musicCenterControllerProvider.select((async) {
         final value = async.asData?.value;
@@ -635,6 +642,12 @@ class _MusicMobileMiniPlayerSlotState
   }
 
   void _bindPlayer(MusicAudioPlayback player) {
+    if (identical(_boundPlayer, player)) {
+      return;
+    }
+    _positionSubscription?.cancel();
+    _durationSubscription?.cancel();
+    _boundPlayer = player;
     _position = player.state.position;
     _duration = player.state.duration;
     _updateProgressValue();

@@ -21,8 +21,10 @@ import 'package:omninest/features/music/application/music_platform_library_contr
 import 'package:omninest/features/music/application/music_platform_qr_session_controller.dart';
 import 'package:omninest/features/music/application/music_media_session.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
+import 'package:omninest/features/music/application/music_scan_job_controller.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
+import 'package:omninest/features/photos/application/photo_grid_image_pipeline.dart';
 import 'package:omninest/features/portal/application/portal_paged_cards.dart';
 import 'package:omninest/features/profile/application/profile_controller.dart';
 import 'package:omninest/features/reader/application/reader_book_provider.dart';
@@ -57,6 +59,7 @@ final List<ProviderOrFamily> _resetProviders = <ProviderOrFamily>[
   musicPlatformLibraryProvider,
   musicDailyRecommendationProvider,
   musicPlaybackSessionProvider,
+  musicScanJobControllerProvider,
   platformQrSessionProvider,
   photoDashboardProvider,
   photoCenterControllerProvider,
@@ -128,6 +131,7 @@ final sessionResetCoordinatorProvider = Provider<void>((ref) {
     // 照片详情（含原图签名地址）与 data URI 解码结果都必须随账号切换失效。
     clearFileDownloadUrlCaches();
     ref.read(photoDetailMemoryCacheProvider).clear();
+    unawaited(PhotoGridImagePipeline.instance.clearAllCaches());
     clearReaderDataUriDecodeCache();
     // 阅读器解密生成的 *.plain.session.* 临时文件不随 provider 销毁：
     // 异常退出时它们还留在上一账号的缓存目录里，换号链路必须主动扫掉。

@@ -747,17 +747,28 @@ extension _FilesPageActions on _DesktopFilesPageState {
       return;
     }
     final l10n = AppLocalizations.of(context);
+    final fileIds = nodes.map((node) => node.id).toList(growable: false);
+    final zipName = 'omninest-files-${nodes.length}.zip';
     try {
-      final bytes = await controller.batchDownloadBytes(
-        nodes.map((node) => node.id).toList(growable: false),
-      );
-      if (!mounted) {
-        return;
+      final LocalFileSaveResult result;
+      if (kIsWeb) {
+        final bytes = await controller.batchDownloadBytes(fileIds);
+        if (!mounted) {
+          return;
+        }
+        result = await saveBytesToLocalFile(bytes: bytes, fileName: zipName);
+      } else {
+        // 原生平台先选保存路径再流式落盘，避免大批量 ZIP 整包缓冲进 UI isolate 内存。
+        final targetPath = await resolveLocalSavePath(suggestedName: zipName);
+        if (!mounted || targetPath == null) {
+          return;
+        }
+        await controller.batchDownloadToFile(fileIds, targetPath);
+        if (!mounted) {
+          return;
+        }
+        result = await deliverLocalFile(path: targetPath, fileName: zipName);
       }
-      final result = await saveBytesToLocalFile(
-        bytes: bytes,
-        fileName: 'omninest-files-${nodes.length}.zip',
-      );
       if (!mounted || result is LocalFileSaveCancelled) {
         return;
       }

@@ -10,6 +10,7 @@ import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/features/music/application/music_audio_playback.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
@@ -30,16 +31,18 @@ class TabletNowCapsule extends ConsumerStatefulWidget {
 }
 
 class _TabletNowCapsuleState extends ConsumerState<TabletNowCapsule> {
+  MusicAudioPlayback? _boundPlayer;
   StreamSubscription<Duration>? _posSub;
   StreamSubscription<Duration>? _durSub;
   final ValueNotifier<double> _progress = ValueNotifier<double>(0.0);
   Duration _lastPos = Duration.zero;
   Duration _lastDur = Duration.zero;
 
-  @override
-  void initState() {
-    super.initState();
-    final player = ref.read(musicPlaybackSessionProvider).player;
+  void _bindPlayer(MusicAudioPlayback player) {
+    if (identical(_boundPlayer, player)) return;
+    _posSub?.cancel();
+    _durSub?.cancel();
+    _boundPlayer = player;
     _lastPos = player.state.position;
     _lastDur = player.state.duration;
     _syncProgress();
@@ -57,6 +60,12 @@ class _TabletNowCapsuleState extends ConsumerState<TabletNowCapsule> {
         _syncProgress();
       }
     });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _bindPlayer(ref.read(musicPlaybackSessionProvider).player);
   }
 
   void _syncProgress() {
@@ -78,6 +87,10 @@ class _TabletNowCapsuleState extends ConsumerState<TabletNowCapsule> {
 
   @override
   Widget build(BuildContext context) {
+    final player = ref.watch(
+      musicPlaybackSessionProvider.select((session) => session.player),
+    );
+    _bindPlayer(player);
     final center = ref.watch(musicCenterControllerProvider).asData?.value;
     final track = center?.currentItem?.track ?? center?.activeTrack;
     if (track == null) {

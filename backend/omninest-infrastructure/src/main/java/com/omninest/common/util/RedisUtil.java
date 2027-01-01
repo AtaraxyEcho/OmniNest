@@ -275,18 +275,25 @@ public class RedisUtil implements ReadThroughCache, DistributedLock, ExpiringOwn
     }
 
     /**
-     * 按模式删除缓存（使用 SCAN 避免阻塞）。
+     * 按模式删除缓存（使用 SCAN 分批异步 UNLINK，避免一次性载入全部键与主线程阻塞）。
      */
     @Override
     public void evictPattern(String pattern) {
+        final int batchSize = 500;
         try {
             var options = ScanOptions.scanOptions().match(pattern).count(100).build();
-            List<String> keysToDelete = new ArrayList<>();
+            List<String> batch = new ArrayList<>(batchSize);
             try (var cursor = redisTemplate.scan(options)) {
-                cursor.forEachRemaining(keysToDelete::add);
+                while (cursor.hasNext()) {
+                    batch.add(cursor.next());
+                    if (batch.size() >= batchSize) {
+                        redisTemplate.unlink(batch);
+                        batch.clear();
+                    }
+                }
             }
-            if (!keysToDelete.isEmpty()) {
-                redisTemplate.delete(keysToDelete);
+            if (!batch.isEmpty()) {
+                redisTemplate.unlink(batch);
             }
         } catch (Exception ex) {
             log.warn("批量删除缓存失败: pattern={}", pattern, ex);

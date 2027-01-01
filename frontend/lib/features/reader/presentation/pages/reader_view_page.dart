@@ -1470,8 +1470,15 @@ extension _ReaderViewPageRootBuild on _ReaderViewPageState {
                 _scheduleTtsChapterSync(detail, content);
                 final providerSpeed =
                     ref.watch(readerTtsSpeedControllerProvider).value;
-                if (providerSpeed != null) {
-                  _ttsController?.syncExternalSpeed(providerSpeed);
+                if (providerSpeed != null &&
+                    _ttsController != null &&
+                    (_ttsController!.displaySpeed - providerSpeed).abs() >
+                        0.001) {
+                  // 禁止在 build 期间同步触发 ChangeNotifier.notifyListeners()，推迟到帧末同步外部语速。
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+                    _ttsController?.syncExternalSpeed(providerSpeed);
+                  });
                 }
                 return Stack(
                   children: [

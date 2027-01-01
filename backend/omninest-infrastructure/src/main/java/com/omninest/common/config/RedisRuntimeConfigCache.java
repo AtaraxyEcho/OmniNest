@@ -96,19 +96,31 @@ public class RedisRuntimeConfigCache implements RuntimeConfigCache {
      */
     @Override
     public void evictAll() {
+        final int batchSize = 500;
         localCache.invalidateAll();
         try {
             ScanOptions options = ScanOptions.scanOptions()
                     .match(KEY_PREFIX + "*")
                     .count(100)
                     .build();
-            List<String> keysToDelete = new ArrayList<>();
+            List<String> batch = new ArrayList<>(batchSize);
+            int totalDeleted = 0;
             try (var cursor = redisTemplate.scan(options)) {
-                cursor.forEachRemaining(keysToDelete::add);
+                while (cursor.hasNext()) {
+                    batch.add(cursor.next());
+                    if (batch.size() >= batchSize) {
+                        redisTemplate.unlink(batch);
+                        totalDeleted += batch.size();
+                        batch.clear();
+                    }
+                }
             }
-            if (!keysToDelete.isEmpty()) {
-                redisTemplate.delete(keysToDelete);
-                log.info("已清除全部配置缓存: count={}", keysToDelete.size());
+            if (!batch.isEmpty()) {
+                redisTemplate.unlink(batch);
+                totalDeleted += batch.size();
+            }
+            if (totalDeleted > 0) {
+                log.info("已清除全部配置缓存: count={}", totalDeleted);
             }
         } catch (RuntimeException exception) {
             log.warn("清除全部配置缓存失败", exception);

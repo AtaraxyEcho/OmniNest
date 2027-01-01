@@ -648,7 +648,7 @@ mixin FileApiBrowse on FileApiBase {
     return TaskSubmission.fromJson(parseData(response.data));
   }
 
-  /// 批量下载文件为 ZIP。
+  /// 批量下载文件为 ZIP（Web 内存字节回退路径）。
   Future<Response<List<int>>> batchDownload(List<String> fileIds) async {
     return apiClient.dio.post<List<int>>(
       '/files/batch/download',
@@ -659,6 +659,26 @@ mixin FileApiBrowse on FileApiBase {
         validateStatus:
             (status) => status != null && status >= 200 && status < 300,
       ),
+    );
+  }
+
+  /// 批量下载文件为 ZIP 并流式写入本地文件，避免大归档整包缓存在 UI isolate 内存中引发 OOM。
+  Future<void> batchDownloadToFile(
+    List<String> fileIds,
+    String savePath,
+  ) async {
+    await apiClient.dio.download(
+      '/files/batch/download',
+      savePath,
+      data: {'fileIds': fileIds},
+      options: Options(
+        method: 'POST',
+        responseType: ResponseType.stream,
+        receiveTimeout: const Duration(minutes: 10),
+        validateStatus:
+            (status) => status != null && status >= 200 && status < 300,
+      ),
+      deleteOnError: true,
     );
   }
 

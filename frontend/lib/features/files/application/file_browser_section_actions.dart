@@ -259,6 +259,7 @@ extension FileBrowserSectionActions on FileBrowserController {
   }) async {
     _clearSelection();
     _clearInspection();
+    final navGen = _beginNavigation();
     await _runAction(FileOperation.openSharedFolder, () async {
       final current = _currentState;
       final currentBreadcrumbs = current?.sharedSpaceBreadcrumbs ?? [];
@@ -267,6 +268,7 @@ extension FileBrowserSectionActions on FileBrowserController {
         page: 0,
         size: current?.filePageSize ?? 10,
       );
+      if (_isStaleNavigation(navGen)) return;
       _emitState(
         _liveOr(current).copyWith(
           files: page.items,
@@ -293,12 +295,14 @@ extension FileBrowserSectionActions on FileBrowserController {
   Future<void> goToSharedSpaceRoot() async {
     _clearSelection();
     _clearInspection();
+    final navGen = _beginNavigation();
     await _runAction(FileOperation.navigateSharedUp, () async {
       final current = _currentState;
       final page = await _repository.listSharedSpaceFilesPage(
         page: 0,
         size: current?.filePageSize ?? 10,
       );
+      if (_isStaleNavigation(navGen)) return;
       _emitState(
         _liveOr(current).copyWith(
           files: page.items,
@@ -327,12 +331,14 @@ extension FileBrowserSectionActions on FileBrowserController {
     final breadcrumbs = current?.sharedSpaceBreadcrumbs ?? [];
     if (index < 0 || index >= breadcrumbs.length) return;
     final target = breadcrumbs[index];
+    final navGen = _beginNavigation();
     await _runAction(FileOperation.navigateSharedUp, () async {
       final page = await _repository.listSharedSpaceFilesPage(
         parentId: target.id,
         page: 0,
         size: current?.filePageSize ?? 10,
       );
+      if (_isStaleNavigation(navGen)) return;
       _emitState(
         _liveOr(current).copyWith(
           files: page.items,
@@ -493,19 +499,23 @@ extension FileBrowserSectionActions on FileBrowserController {
   }
 
   Future<void> showStorageStats() async {
+    final navGen = _beginNavigation();
     _applySectionOptimistically(FileManagerSection.storageStats);
     await _runAction(FileOperation.loadStorageStats, () async {
       final current = _currentState;
       final stats = await _repository.storageStats();
+      if (_isStaleNavigation(navGen)) return;
       _emitState(_liveOr(current).copyWith(storageStats: stats));
     });
   }
 
   Future<void> showExternalStorage() async {
+    final navGen = _beginNavigation();
     _applySectionOptimistically(FileManagerSection.externalStorage);
     await _runAction(FileOperation.loadExternalStorage, () async {
       final current = _currentState;
       final externalAccounts = await _repository.listExternalStorages();
+      if (_isStaleNavigation(navGen)) return;
       _emitState(_liveOr(current).copyWith(externalAccounts: externalAccounts));
     });
   }
@@ -514,6 +524,7 @@ extension FileBrowserSectionActions on FileBrowserController {
   Future<void> showSharedRecent() async {
     _clearSelection();
     _clearInspection();
+    final navGen = _beginNavigation();
     await _runAction(FileOperation.loadSharedSpace, () async {
       final current = _currentState;
       final page = await _repository.listSharedSpaceFilesPage(
@@ -521,6 +532,7 @@ extension FileBrowserSectionActions on FileBrowserController {
         page: 0,
         size: current?.filePageSize ?? 10,
       );
+      if (_isStaleNavigation(navGen)) return;
       _emitState(
         _liveOr(current).copyWith(
           files: page.items,
@@ -544,6 +556,7 @@ extension FileBrowserSectionActions on FileBrowserController {
   Future<void> showSharedUploadedByMe() async {
     _clearSelection();
     _clearInspection();
+    final navGen = _beginNavigation();
     await _runAction(FileOperation.loadSharedSpace, () async {
       final current = _currentState;
       final page = await _repository.listSharedSpaceFilesPage(
@@ -551,6 +564,7 @@ extension FileBrowserSectionActions on FileBrowserController {
         page: 0,
         size: current?.filePageSize ?? 10,
       );
+      if (_isStaleNavigation(navGen)) return;
       _emitState(
         _liveOr(current).copyWith(
           files: page.items,

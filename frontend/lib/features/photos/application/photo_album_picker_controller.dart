@@ -206,6 +206,7 @@ class PhotoAlbumPickerNotifier extends Notifier<PhotoAlbumPickerState> {
         current.isSubmitting) {
       return false;
     }
+    final generation = _generation;
     state = PhotoAlbumPickerState(
       albumId: current.albumId,
       candidates: current.candidates,
@@ -222,24 +223,38 @@ class PhotoAlbumPickerNotifier extends Notifier<PhotoAlbumPickerState> {
             albumId: albumId,
             photoIds: current.selectedIds.toList(),
           );
-      if (!ref.mounted) {
+      if (!ref.mounted || generation != _generation) {
         return true;
       }
       ref.invalidate(photoAlbumDetailProvider(albumId));
       final center = ref.read(photoCenterControllerProvider.notifier);
       await center.refresh();
+      if (ref.mounted && generation == _generation) {
+        final live = state;
+        state = PhotoAlbumPickerState(
+          albumId: live.albumId,
+          candidates: live.candidates,
+          selectedIds: const <String>{},
+          totalElements: live.totalElements,
+          nextPage: live.nextPage,
+          hasMore: live.hasMore,
+          isSubmitting: false,
+        );
+      }
       return true;
     } on Exception catch (e) {
-      if (!ref.mounted) {
+      if (!ref.mounted || generation != _generation) {
         return false;
       }
+      final live = state;
       state = PhotoAlbumPickerState(
-        albumId: current.albumId,
-        candidates: current.candidates,
-        selectedIds: current.selectedIds,
-        totalElements: current.totalElements,
-        nextPage: current.nextPage,
-        hasMore: current.hasMore,
+        albumId: live.albumId,
+        candidates: live.candidates,
+        selectedIds: live.selectedIds,
+        totalElements: live.totalElements,
+        nextPage: live.nextPage,
+        hasMore: live.hasMore,
+        isSubmitting: false,
         error: userFacingErrorText(e),
       );
       return false;

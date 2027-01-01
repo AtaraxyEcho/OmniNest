@@ -172,6 +172,23 @@ public class FileIngressLifecycleService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markFailed(UUID ingressId, boolean rejected, String errorCode, String summary) {
+        applyFailed(ingressId, rejected, errorCode, summary);
+    }
+
+    /**
+     * 在调用方现有事务内标记扫描或发布失败，避免在已有事务中嵌套 REQUIRES_NEW 占用双连接并引发回滚分裂。
+     *
+     * @param ingressId 入库记录标识
+     * @param rejected 是否因威胁被拒绝
+     * @param errorCode 稳定错误码
+     * @param summary 有界错误摘要
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void markFailedWithinTransaction(UUID ingressId, boolean rejected, String errorCode, String summary) {
+        applyFailed(ingressId, rejected, errorCode, summary);
+    }
+
+    private void applyFailed(UUID ingressId, boolean rejected, String errorCode, String summary) {
         FileIngressItem item = requireItem(ingressId);
         // 已晋升为 AVAILABLE 的入库记录不可回退为失败态，避免重投/延迟死信覆盖活文件状态；
         // 已因安全威胁标记为 REJECTED 的记录不可被外层通用 FAILED 抹去威胁审计字段。

@@ -72,12 +72,14 @@ final musicHistoryControllerProvider =
 /// 分页加载播放历史并按日分组。
 class MusicHistoryController extends AsyncNotifier<MusicHistoryState> {
   static const int _pageSize = 50;
+  int _generation = 0;
 
   int get _nextPage => state.asData?.value.nextPage ?? 0;
 
   @override
   Future<MusicHistoryState> build() async {
     ref.watch(sessionEpochProvider);
+    _generation++;
     try {
       final page = await _api().playHistory(page: 0, size: _pageSize);
       final next = _mergeGroups(const [], page.items);
@@ -111,10 +113,14 @@ class MusicHistoryController extends AsyncNotifier<MusicHistoryState> {
     if (current == null || !current.hasMore || current.loadingMore) {
       return;
     }
+    final generation = _generation;
     state = AsyncData(current.copyWith(loadingMore: true));
     final page = _nextPage;
     try {
       final result = await _api().playHistory(page: page, size: _pageSize);
+      if (!ref.mounted || generation != _generation) {
+        return;
+      }
       final latest = state.asData?.value;
       if (latest == null) {
         return;
@@ -144,6 +150,9 @@ class MusicHistoryController extends AsyncNotifier<MusicHistoryState> {
         ),
       );
     } on Exception catch (error) {
+      if (!ref.mounted || generation != _generation) {
+        return;
+      }
       final latest = state.asData?.value;
       if (latest != null) {
         state = AsyncData(
@@ -163,9 +172,10 @@ class MusicHistoryController extends AsyncNotifier<MusicHistoryState> {
     if (state.isLoading) {
       return;
     }
+    final generation = ++_generation;
     try {
       final page = await _api().playHistory(page: 0, size: _pageSize);
-      if (!ref.mounted) {
+      if (!ref.mounted || generation != _generation) {
         return;
       }
       final next = _mergeGroups(const [], page.items);
@@ -184,6 +194,7 @@ class MusicHistoryController extends AsyncNotifier<MusicHistoryState> {
 
   /// 清空当前历史视图并返回快照以支持撤销（对齐原型 App.tsx:762-773）。
   MusicHistoryState? clearDisplayedHistory() {
+    _generation++;
     final snapshot = state.asData?.value;
     state = const AsyncData(MusicHistoryState());
     return snapshot;

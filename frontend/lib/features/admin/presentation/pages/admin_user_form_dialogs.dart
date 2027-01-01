@@ -122,7 +122,7 @@ class _BatchQuotaDialogState extends ConsumerState<_BatchQuotaDialog> {
   Future<void> _submit() async {
     final l10n = AppLocalizations.of(context);
     final gibValue = double.tryParse(_controller.text.trim());
-    if (gibValue == null || gibValue < 0) {
+    if (gibValue == null || !gibValue.isFinite || gibValue < 0) {
       setState(() => _errorMessage = l10n.adminValidQuotaRequired);
       return;
     }
@@ -295,12 +295,13 @@ class _EditQuotaDialogState extends ConsumerState<_EditQuotaDialog> {
   Future<void> _submit() async {
     final l10n = AppLocalizations.of(context);
     final gibValue = double.tryParse(_controller.text.trim());
-    if (gibValue == null || gibValue < 0) {
+    if (gibValue == null || !gibValue.isFinite || gibValue < 0) {
       setState(() => _errorMessage = l10n.adminValidQuotaRequired);
       return;
     }
     final quotaBytes = (gibValue * 1024 * 1024 * 1024).round();
-    if (quotaBytes < widget.user.usedBytes) {
+    // 后端以 quotaBytes <= 0（如 0）表示无限制，0 不得被当前已用量校验拦截。
+    if (quotaBytes > 0 && quotaBytes < widget.user.usedBytes) {
       setState(
         () =>
             _errorMessage = l10n.adminQuotaMinError(

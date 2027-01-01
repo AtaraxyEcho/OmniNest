@@ -56,13 +56,22 @@ umask 077
 mkdir -p "${BACKUP_DIR}"
 chmod 700 "${BACKUP_DIR}"
 SEAWEEDFS_WAS_RUNNING=false
+CLEANUP_DONE=false
 cleanup_backup() {
+    if [ "${CLEANUP_DONE}" = "true" ]; then
+        return
+    fi
+    CLEANUP_DONE=true
     rm -f "${BACKUP_DIR}"/*.tmp "${BACKUP_DIR}"/.status.* 2>/dev/null || true
     if [ "${SEAWEEDFS_WAS_RUNNING}" = "true" ]; then
         docker compose -f "${COMPOSE_FILE}" start seaweedfs >/dev/null 2>&1 || true
+        SEAWEEDFS_WAS_RUNNING=false
     fi
 }
-# 中断或失败时清掉半成品，并确保为一致性短暂暂停的 SeaweedFS 容器被拉起。
+# POSIX sh（dash/ash）下仅捕获 EXIT 在收到 INT/TERM 时不会触发清理，必须同时注册信号陷阱，
+# 确保中断或失败时清掉半成品并拉起为一致性短暂暂停的 SeaweedFS 容器。
+trap 'cleanup_backup; exit 130' INT
+trap 'cleanup_backup; exit 143' TERM
 trap cleanup_backup EXIT
 
 require_volume() {

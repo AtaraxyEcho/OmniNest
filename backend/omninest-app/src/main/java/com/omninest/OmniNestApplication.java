@@ -26,7 +26,7 @@ public class OmniNestApplication {
         // SSRF 校验与真正连接之间的解析间隔因此被压在 60 秒内，缩小 Rebinding 窗口。
         Security.setProperty("networkaddress.cache.ttl", "60");
         Security.setProperty("networkaddress.cache.negative.ttl", "10");
-        RuntimeRole role = RuntimeRoleResolver.resolve();
+        RuntimeRole role = RuntimeRoleResolver.resolve(args);
         SpringApplication application = new SpringApplication(OmniNestApplication.class);
         application.setWebApplicationType(role == RuntimeRole.API
                 ? WebApplicationType.SERVLET

@@ -106,6 +106,8 @@ public class AdminRoleService {
         Set<String> requestedCodes = normalizeCodes(request.permissions());
         if (!actorIsSuperAdmin) {
             adminActorGuard.requireGrantWithinActorScope(actor, requestedCodes);
+            adminActorGuard.requireNoAdminManagePermissions(
+                    actor, requestedCodes, "向自定义角色授予管理特权");
         }
         Set<AuthPermission> permissions = requestedCodes.isEmpty()
                 ? Set.of()
@@ -174,9 +176,12 @@ public class AdminRoleService {
         }
         Set<AuthPermission> templatePermissions = baseTemplatePermissions(baseTemplate);
         if (!adminActorGuard.isSuperAdmin(actor)) {
-            adminActorGuard.requireGrantWithinActorScope(actor, templatePermissions.stream()
+            Set<String> templateCodes = templatePermissions.stream()
                     .map(AuthPermission::getCode)
-                    .collect(Collectors.toSet()));
+                    .collect(Collectors.toSet());
+            adminActorGuard.requireGrantWithinActorScope(actor, templateCodes);
+            adminActorGuard.requireNoAdminManagePermissions(
+                    actor, templateCodes, "创建包含管理特权的自定义角色");
         }
         AuthRole role = new AuthRole();
         role.setCode(code);

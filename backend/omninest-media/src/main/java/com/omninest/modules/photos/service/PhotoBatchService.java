@@ -536,7 +536,7 @@ public class PhotoBatchService {
                     activeFileId,
                     entryName,
                     sourceSizeBytes,
-                    fileObject.sha256()
+                    fileObject != null ? fileObject.sha256() : null
             ));
         }
         return new PhotoArchivePlan(List.copyOf(sources), totalBytes);

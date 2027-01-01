@@ -407,25 +407,29 @@ public class ReaderItemService {
      * @param ownerUserId 所有者用户 ID
      * @param itemId      条目 ID
      */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public UUID deleteItem(UUID ownerUserId, UUID itemId) {
         return deleteItem(ownerUserId, itemId, false);
     }
 
     /**
      * 删除阅读条目；仅在明确启用级联时永久删除源文件。
+     * 不加外层事务：cascade=true 时 FileDeletionService 内部持 Redis 锁并开启 REQUIRES_NEW，
+     * 外层事务会导致双连接占池死锁；非级联分支通过短事务模板保证条目清理原子性。
      *
      * @param ownerUserId 所有者用户 ID
      * @param itemId 条目 ID
      * @param cascade 是否允许级联清理其他业务引用
      * @return 任务 ID
      */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public UUID deleteItem(UUID ownerUserId, UUID itemId, boolean cascade) {
         ReaderItem item = itemRepository.findByIdAndOwnerUserId(itemId, ownerUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.BOOK_NOT_FOUND, "阅读条目不存在或无权删除"));
         if (!cascade || item.getFileNodeId() == null) {
-            return deleteLibraryItem(ownerUserId, item);
+            return transactionTemplate != null
+                    ? transactionTemplate.execute(status -> deleteLibraryItem(ownerUserId, item))
+                    : deleteLibraryItem(ownerUserId, item);
         }
         // 多卷漫画的"源文件"是全部卷：只提交主卷会让其余分卷留在网盘，
         // 清理参与者看到还有分卷存活就只抽走一卷，作品永远删不掉。

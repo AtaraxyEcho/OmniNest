@@ -731,20 +731,20 @@ public class MovieLibraryService {
         return videoItemDtoConverter.toVideoDto(ownerUserId, item);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    /** 不加外层事务：FileDeletionService 内部持 Redis 锁并开启 REQUIRES_NEW，外层事务会导致双连接占池死锁。 */
     public UUID deleteItem(UUID ownerUserId, UUID videoItemId) {
         return deleteItem(ownerUserId, videoItemId, false);
     }
 
     /**
      * 创建视频永久删除任务。
+     * 不加外层事务：FileDeletionService 内部使用 REQUIRES_NEW 并获取 Redis 分布式锁，外层事务会导致双连接占池死锁。
      *
      * @param ownerUserId 所有者用户 ID
      * @param videoItemId 视频条目 ID
      * @param cascade 是否允许级联清理其他业务引用
      * @return 任务 ID
      */
-    @Transactional(rollbackFor = Exception.class)
     public UUID deleteItem(UUID ownerUserId, UUID videoItemId, boolean cascade) {
         MediaVideoItem item = videoItemRepository.findByIdAndOwnerUserId(videoItemId, ownerUserId)
                 .orElseThrow(() -> new BusinessException(

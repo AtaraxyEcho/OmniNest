@@ -4,12 +4,14 @@ class _AdminLiteOverviewTab extends ConsumerWidget {
   const _AdminLiteOverviewTab({
     required this.horizontalPad,
     required this.recalculating,
+    required this.canRecalculate,
     required this.onRecalculate,
     required this.onOpenFailedTasks,
   });
 
   final double horizontalPad;
   final bool recalculating;
+  final bool canRecalculate;
   final Future<void> Function() onRecalculate;
   final VoidCallback onOpenFailedTasks;
 
@@ -98,6 +100,7 @@ class _AdminLiteOverviewTab extends ConsumerWidget {
                             child: _AdminStorageActionCard(
                               storage: summary.storage,
                               recalculating: recalculating,
+                              canRecalculate: canRecalculate,
                               onRecalculate: onRecalculate,
                             ),
                           ),
@@ -110,6 +113,7 @@ class _AdminLiteOverviewTab extends ConsumerWidget {
                     _AdminStorageActionCard(
                       storage: summary.storage,
                       recalculating: recalculating,
+                      canRecalculate: canRecalculate,
                       onRecalculate: onRecalculate,
                     ),
                   ],
@@ -745,11 +749,13 @@ class _AdminStorageActionCard extends StatelessWidget {
   const _AdminStorageActionCard({
     required this.storage,
     required this.recalculating,
+    required this.canRecalculate,
     required this.onRecalculate,
   });
 
   final AdminStorageStats storage;
   final bool recalculating;
+  final bool canRecalculate;
   final Future<void> Function() onRecalculate;
 
   @override
@@ -777,15 +783,17 @@ class _AdminStorageActionCard extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            _AdminPillButton(
-              label: l10n.adminRecalculate,
-              icon: OmniIcons.refresh,
-              tone: _AdminPillButtonTone.primary,
-              loading: recalculating,
-              compact: false,
-              onTap: () => unawaited(onRecalculate()),
-            ),
+            if (canRecalculate) ...[
+              const SizedBox(width: 12),
+              _AdminPillButton(
+                label: l10n.adminRecalculate,
+                icon: OmniIcons.refresh,
+                tone: _AdminPillButtonTone.primary,
+                loading: recalculating,
+                compact: false,
+                onTap: () => unawaited(onRecalculate()),
+              ),
+            ],
           ],
         ),
       ],

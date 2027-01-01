@@ -749,8 +749,9 @@ public class AdminOperationsService {
         AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         var session = activeSessionRepository.findById(sessionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在"));
-        // 强制吊销等同于把账户挡在门外，普通管理员不得处置其他管理员的活跃会话
-        authUserRepository.findWithRolesById(session.getUserId())
+        // 强制吊销等同于把账户挡在门外，普通管理员不得处置其他管理员的活跃会话；
+        // 本方法不加外层事务，必须预加载角色与权限避免 open-in-view=false 下触发 LazyInitializationException。
+        authUserRepository.findWithRolesAndPermissionsById(session.getUserId())
                 .ifPresent(target -> adminActorGuard.requireSuperAdminForAdminTarget(
                         actor, target, "强制撤销管理员会话"));
         sessionRevocationService.revokeSessionAndDeactivate(
