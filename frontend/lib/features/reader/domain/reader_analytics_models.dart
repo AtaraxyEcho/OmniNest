@@ -71,7 +71,8 @@ class ReaderItemActivity {
     final rawSessions = json['recentSessions'];
     return ReaderItemActivity(
       itemId: json['itemId']?.toString() ?? '',
-      totalDurationSeconds: (json['totalDurationSeconds'] as num?)?.toInt() ?? 0,
+      totalDurationSeconds:
+          (json['totalDurationSeconds'] as num?)?.toInt() ?? 0,
       sessionCount: (json['sessionCount'] as num?)?.toInt() ?? 0,
       avgSessionSeconds: (json['avgSessionSeconds'] as num?)?.toInt() ?? 0,
       firstReadAt: _parseTime(json['firstReadAt']),
@@ -251,11 +252,9 @@ class ReaderSeriesSummary {
       volumeCount: (json['volumeCount'] as num?)?.toInt() ?? 0,
       completedVolumeCount:
           (json['completedVolumeCount'] as num?)?.toInt() ?? 0,
-      aggregateProgress:
-          ((json['aggregateProgress'] as num?)?.toDouble() ?? 0.0).clamp(
-            0.0,
-            1.0,
-          ),
+      aggregateProgress: ((json['aggregateProgress'] as num?)?.toDouble() ??
+              0.0)
+          .clamp(0.0, 1.0),
       previewCoverUrls:
           rawCovers is List
               ? rawCovers
@@ -340,11 +339,9 @@ class ReaderSeriesDetail {
       volumeCount: (json['volumeCount'] as num?)?.toInt() ?? 0,
       completedVolumeCount:
           (json['completedVolumeCount'] as num?)?.toInt() ?? 0,
-      aggregateProgress:
-          ((json['aggregateProgress'] as num?)?.toDouble() ?? 0.0).clamp(
-            0.0,
-            1.0,
-          ),
+      aggregateProgress: ((json['aggregateProgress'] as num?)?.toDouble() ??
+              0.0)
+          .clamp(0.0, 1.0),
       nextVolumeItemId: _nonEmpty(json['nextVolumeItemId']),
       volumes:
           rawVolumes is List

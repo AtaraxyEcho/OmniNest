@@ -15,10 +15,8 @@ Future<ReaderCollection?> showReaderCollectionEditorDialog(
 }) {
   return showDialog<ReaderCollection?>(
     context: context,
-    builder: (ctx) => _ReaderCollectionEditorDialog(
-      ref: ref,
-      existing: existing,
-    ),
+    builder:
+        (ctx) => _ReaderCollectionEditorDialog(ref: ref, existing: existing),
   );
 }
 
@@ -194,12 +192,13 @@ Future<bool> showReaderCollectionPickerDialog(
 }) async {
   final changed = await showDialog<bool>(
     context: context,
-    builder: (ctx) => _ReaderCollectionPickerDialog(
-      ref: ref,
-      itemIds: itemIds,
-      initialCollectionIds: initialCollectionIds,
-      singleItemToggleMode: singleItemToggleMode,
-    ),
+    builder:
+        (ctx) => _ReaderCollectionPickerDialog(
+          ref: ref,
+          itemIds: itemIds,
+          initialCollectionIds: initialCollectionIds,
+          singleItemToggleMode: singleItemToggleMode,
+        ),
   );
   return changed == true;
 }
@@ -388,8 +387,7 @@ class _ReaderCollectionPickerDialogState
         ),
         FilledButton(
           onPressed:
-              _saving ||
-                      (!widget.singleItemToggleMode && _selectedIds.isEmpty)
+              _saving || (!widget.singleItemToggleMode && _selectedIds.isEmpty)
                   ? null
                   : _apply,
           child: Text(l10n.coreConfirm),
@@ -433,8 +431,7 @@ Future<bool> showReaderStatusPickerDialog(
                 ),
                 title: Text(title),
                 subtitle: Text(subtitle),
-                onTap:
-                    saving ? null : () => setState(() => selected = status),
+                onTap: saving ? null : () => setState(() => selected = status),
               );
             }
 
@@ -446,16 +443,8 @@ Future<bool> showReaderStatusPickerDialog(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    option(
-                      ReaderReadingStatus.unread,
-                      '未读',
-                      '标记为尚未开始阅读',
-                    ),
-                    option(
-                      ReaderReadingStatus.reading,
-                      '在读',
-                      '纳入「继续阅读」与在读筛选',
-                    ),
+                    option(ReaderReadingStatus.unread, '未读', '标记为尚未开始阅读'),
+                    option(ReaderReadingStatus.reading, '在读', '纳入「继续阅读」与在读筛选'),
                     option(
                       ReaderReadingStatus.completed,
                       '已读完',
@@ -472,9 +461,8 @@ Future<bool> showReaderStatusPickerDialog(
                         onChanged:
                             saving
                                 ? null
-                                : (v) => setState(
-                                  () => resetProgress = v ?? false,
-                                ),
+                                : (v) =>
+                                    setState(() => resetProgress = v ?? false),
                       ),
                     ],
                     if (error != null) ...[
@@ -482,9 +470,9 @@ Future<bool> showReaderStatusPickerDialog(
                       Text(
                         error!,
                         style: TextStyle(
-                  color: scheme.error,
-                  fontSize: AppTypography.bodySmall,
-                ),
+                          color: scheme.error,
+                          fontSize: AppTypography.bodySmall,
+                        ),
                       ),
                     ],
                   ],
@@ -492,8 +480,7 @@ Future<bool> showReaderStatusPickerDialog(
               ),
               actions: [
                 TextButton(
-                  onPressed:
-                      saving ? null : () => Navigator.of(ctx).pop(false),
+                  onPressed: saving ? null : () => Navigator.of(ctx).pop(false),
                   child: Text(l10n.coreCancel),
                 ),
                 FilledButton(

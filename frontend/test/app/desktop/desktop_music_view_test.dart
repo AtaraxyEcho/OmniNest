@@ -10,7 +10,6 @@ import 'package:omninest/app/desktop/widgets/desktop_detail_kit.dart';
 import 'package:omninest/app/desktop/widgets/desktop_pager.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_tilt.dart';
-import 'package:omninest/app/desktop/widgets/desktop_top_fade.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';

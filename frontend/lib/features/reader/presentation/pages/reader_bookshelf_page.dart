@@ -191,7 +191,9 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
             color:
                 active
                     ? (hosted ? env!.accent : scheme.primary)
-                    : (hosted ? env!.segmentBg : scheme.surfaceContainerHighest),
+                    : (hosted
+                        ? env!.segmentBg
+                        : scheme.surfaceContainerHighest),
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color:

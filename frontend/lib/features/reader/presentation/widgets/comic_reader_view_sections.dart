@@ -308,9 +308,9 @@ extension _ComicReaderViewSections on ComicReaderViewState {
     final cachedCurrent = ref.read(readerPreferencesProvider).asData?.value;
     final current =
         cachedCurrent ??
-        await ref.read(readerPreferencesProvider.future).catchError(
-          (_) => const <String, dynamic>{},
-        );
+        await ref
+            .read(readerPreferencesProvider.future)
+            .catchError((_) => const <String, dynamic>{});
     if (!allowWhenUnmounted && !mounted) return;
     await notifier.save(
       mergeComicReaderPreferences(

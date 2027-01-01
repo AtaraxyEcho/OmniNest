@@ -628,19 +628,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ),
             mobileKind: _MobileRouteTransitionKind.push,
           ),
-          _desktopDetailRoute(
-            '/reader/series/:seriesKey',
-            (state) {
-              final seriesKey = state.pathParameters['seriesKey'] ?? '';
-              return DesktopFormSwitch(
-                desktop: DesktopReaderSeriesPage(seriesKey: seriesKey),
-                mobile: MobileHostedRoute(
-                  child: ReaderSeriesDetailPage(seriesKey: seriesKey),
-                ),
-              );
-            },
-            mobileKind: _MobileRouteTransitionKind.push,
-          ),
+          _desktopDetailRoute('/reader/series/:seriesKey', (state) {
+            final seriesKey = state.pathParameters['seriesKey'] ?? '';
+            return DesktopFormSwitch(
+              desktop: DesktopReaderSeriesPage(seriesKey: seriesKey),
+              mobile: MobileHostedRoute(
+                child: ReaderSeriesDetailPage(seriesKey: seriesKey),
+              ),
+            );
+          }, mobileKind: _MobileRouteTransitionKind.push),
           _desktopDetailRoute(
             '/reader/admin',
             (_) => const DesktopFormSwitch(

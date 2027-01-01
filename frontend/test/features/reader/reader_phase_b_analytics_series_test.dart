@@ -97,79 +97,86 @@ void main() {
   });
 
   group('Phase B desktop widgets', () {
-    testWidgets('DesktopReaderStatsPage renders goals card and 365-day heatmap', (
-      tester,
-    ) async {
-      tester.view.physicalSize = kDesktopViewport;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'DesktopReaderStatsPage renders goals card and 365-day heatmap',
+      (tester) async {
+        tester.view.physicalSize = kDesktopViewport;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final year = DateTime.now().year;
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            ...desktopSeedOverrides(
-              readerHeatmap:
-                  (requestedYear) => ReaderHeatmap(
-                    year: requestedYear,
-                    totalMinutes: 640,
-                    activeDays: 18,
-                    completedBooksInYear: 4,
-                    days: [
-                      ReaderHeatmapDay(
-                        date: DateTime(requestedYear, 3, 15),
-                        minutes: 45,
-                        level: 2,
-                      ),
-                      ReaderHeatmapDay(
-                        date: DateTime(requestedYear, 12, 29),
-                        minutes: 95,
-                        level: 4,
-                      ),
-                    ],
-                  ),
-            ),
-            readerStatsOverviewProvider.overrideWith(
-              (ref) async => ReaderStatsOverview(
-                dailyMinutes: [
-                  ReaderDailyMinutes(date: DateTime(year, 12, 28), minutes: 35),
-                  ReaderDailyMinutes(date: DateTime(year, 12, 29), minutes: 25),
-                ],
-                completedCount: 4,
-                inProgressCount: 2,
-                totalItems: 10,
-                inProgressItems: const [],
+        final year = DateTime.now().year;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              ...desktopSeedOverrides(
+                readerHeatmap:
+                    (requestedYear) => ReaderHeatmap(
+                      year: requestedYear,
+                      totalMinutes: 640,
+                      activeDays: 18,
+                      completedBooksInYear: 4,
+                      days: [
+                        ReaderHeatmapDay(
+                          date: DateTime(requestedYear, 3, 15),
+                          minutes: 45,
+                          level: 2,
+                        ),
+                        ReaderHeatmapDay(
+                          date: DateTime(requestedYear, 12, 29),
+                          minutes: 95,
+                          level: 4,
+                        ),
+                      ],
+                    ),
               ),
-            ),
-            readerStatsProvider.overrideWith(
-              (ref) async => const ReaderReadingStats(
-                totalMinutesToday: 25,
-                totalMinutesThisWeek: 145,
-                currentStreak: 3,
-                longestStreak: 7,
-                totalBooksRead: 4,
+              readerStatsOverviewProvider.overrideWith(
+                (ref) async => ReaderStatsOverview(
+                  dailyMinutes: [
+                    ReaderDailyMinutes(
+                      date: DateTime(year, 12, 28),
+                      minutes: 35,
+                    ),
+                    ReaderDailyMinutes(
+                      date: DateTime(year, 12, 29),
+                      minutes: 25,
+                    ),
+                  ],
+                  completedCount: 4,
+                  inProgressCount: 2,
+                  totalItems: 10,
+                  inProgressItems: const [],
+                ),
               ),
-            ),
-          ],
-          child: wrapDesktop(
-            const DesktopShellScope(
-              hosted: true,
-              child: DesktopReaderStatsPage(),
+              readerStatsProvider.overrideWith(
+                (ref) async => const ReaderReadingStats(
+                  totalMinutesToday: 25,
+                  totalMinutesThisWeek: 145,
+                  currentStreak: 3,
+                  longestStreak: 7,
+                  totalBooksRead: 4,
+                ),
+              ),
+            ],
+            child: wrapDesktop(
+              const DesktopShellScope(
+                hosted: true,
+                child: DesktopReaderStatsPage(),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
 
-      expect(tester.takeException(), isNull);
-      expect(find.byType(ReaderReadingGoalsCard), findsOneWidget);
-      expect(find.byType(ReaderYearlyHeatmapCard), findsOneWidget);
-      expect(find.text('READING GOALS'), findsOneWidget);
-      expect(find.text('$year READING HEATMAP'), findsOneWidget);
-      expect(find.textContaining('18 active days'), findsOneWidget);
-    });
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ReaderReadingGoalsCard), findsOneWidget);
+        expect(find.byType(ReaderYearlyHeatmapCard), findsOneWidget);
+        expect(find.text('READING GOALS'), findsOneWidget);
+        expect(find.text('$year READING HEATMAP'), findsOneWidget);
+        expect(find.textContaining('18 active days'), findsOneWidget);
+      },
+    );
 
     testWidgets('DesktopReaderSeriesPage renders volumes and next volume CTA', (
       tester,

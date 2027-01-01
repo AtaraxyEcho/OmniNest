@@ -16,7 +16,8 @@ class ReaderReadingStatus {
     if (progressPercent == null || progressPercent <= 0) {
       return unread;
     }
-    final ratio = progressPercent > 1.0 ? progressPercent / 100.0 : progressPercent;
+    final ratio =
+        progressPercent > 1.0 ? progressPercent / 100.0 : progressPercent;
     return ratio >= 0.90 ? completed : reading;
   }
 }
@@ -141,7 +142,10 @@ class ReaderFacets {
           rawGenres is List
               ? rawGenres
                   .whereType<Map>()
-                  .map((m) => ReaderFacetCount.fromJson(Map<String, dynamic>.from(m)))
+                  .map(
+                    (m) =>
+                        ReaderFacetCount.fromJson(Map<String, dynamic>.from(m)),
+                  )
                   .where((g) => g.label.isNotEmpty)
                   .toList(growable: false)
               : const <ReaderFacetCount>[],
@@ -191,7 +195,11 @@ class ReaderBatchResult {
           rawFailed is List
               ? rawFailed
                   .whereType<Map>()
-                  .map((m) => ReaderBatchFailedItem.fromJson(Map<String, dynamic>.from(m)))
+                  .map(
+                    (m) => ReaderBatchFailedItem.fromJson(
+                      Map<String, dynamic>.from(m),
+                    ),
+                  )
                   .toList(growable: false)
               : const <ReaderBatchFailedItem>[],
     );

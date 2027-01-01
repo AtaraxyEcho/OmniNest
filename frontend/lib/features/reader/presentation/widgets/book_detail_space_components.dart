@@ -758,7 +758,9 @@ class _BookNotesPreviewState extends ConsumerState<_BookNotesPreview> {
     final visibleAnnotations =
         _expanded ? annotations : annotations.take(3).toList(growable: false);
     final remainingPreviewSlots =
-        _expanded ? bookmarks.length : math.max(0, 3 - visibleAnnotations.length);
+        _expanded
+            ? bookmarks.length
+            : math.max(0, 3 - visibleAnnotations.length);
     final visibleBookmarks =
         _expanded
             ? bookmarks

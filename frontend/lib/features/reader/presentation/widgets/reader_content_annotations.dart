@@ -235,9 +235,7 @@ abstract final class ReaderContentAnnotationProjector {
             final curLen = annotation.endOffset - annotation.startOffset;
             final winLen = winner.endOffset - winner.startOffset;
             if (curLen < winLen ||
-                (curLen == winLen &&
-                    annotation.hasNote &&
-                    !winner.hasNote)) {
+                (curLen == winLen && annotation.hasNote && !winner.hasNote)) {
               winner = annotation;
             }
           }
@@ -250,12 +248,7 @@ abstract final class ReaderContentAnnotationProjector {
       );
       if (winner == null) {
         result.add(
-          _copySpan(
-            span,
-            segStart,
-            segEnd - segStart,
-            textOverride: segText,
-          ),
+          _copySpan(span, segStart, segEnd - segStart, textOverride: segText),
         );
       } else {
         final color = ReaderAnnotationHandler.parseAnnotationColor(

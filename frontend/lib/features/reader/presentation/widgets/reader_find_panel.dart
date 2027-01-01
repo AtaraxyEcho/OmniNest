@@ -429,10 +429,8 @@ class _ReaderFindPanelState extends State<ReaderFindPanel> {
               _isSearching
                   ? const Center(child: CircularProgressIndicator())
                   : (widget.searchBook == null
-                              ? _controller.text.trim().isNotEmpty
-                              : isValidBookSearchQuery(
-                                _controller.text.trim(),
-                              )) &&
+                          ? _controller.text.trim().isNotEmpty
+                          : isValidBookSearchQuery(_controller.text.trim())) &&
                       _matches.isEmpty &&
                       (_bookMatches?.isEmpty ?? true)
                   ? Center(

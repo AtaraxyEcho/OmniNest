@@ -170,31 +170,35 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                 ? null
                 : _serverSortFor(_librarySort));
     if (targetView == _ReaderView.library) {
-      ref.read(readerCenterControllerProvider.notifier).applyServerQuery(
-        librarySegment: segment,
-        searchQuery: query,
-        readingStatus: readingStatus,
-        updateReadingStatus: true,
-        collectionId: _selectedCollectionId,
-        updateCollectionId: true,
-        spaceType: _spaceTypeFilter,
-        updateSpaceType: true,
-        serverSortBy: serverSort,
-        updateServerSortBy: true,
-      );
+      ref
+          .read(readerCenterControllerProvider.notifier)
+          .applyServerQuery(
+            librarySegment: segment,
+            searchQuery: query,
+            readingStatus: readingStatus,
+            updateReadingStatus: true,
+            collectionId: _selectedCollectionId,
+            updateCollectionId: true,
+            spaceType: _spaceTypeFilter,
+            updateSpaceType: true,
+            serverSortBy: serverSort,
+            updateServerSortBy: true,
+          );
     } else if (targetView == _ReaderView.bookshelf) {
-      ref.read(readerBookshelfControllerProvider.notifier).applyServerQuery(
-        librarySegment: segment,
-        searchQuery: query,
-        readingStatus: readingStatus,
-        updateReadingStatus: true,
-        collectionId: _selectedCollectionId,
-        updateCollectionId: true,
-        spaceType: _spaceTypeFilter,
-        updateSpaceType: true,
-        serverSortBy: serverSort,
-        updateServerSortBy: true,
-      );
+      ref
+          .read(readerBookshelfControllerProvider.notifier)
+          .applyServerQuery(
+            librarySegment: segment,
+            searchQuery: query,
+            readingStatus: readingStatus,
+            updateReadingStatus: true,
+            collectionId: _selectedCollectionId,
+            updateCollectionId: true,
+            spaceType: _spaceTypeFilter,
+            updateSpaceType: true,
+            serverSortBy: serverSort,
+            updateServerSortBy: true,
+          );
     } else {
       ref.read(readerCenterControllerProvider.notifier).resetLibraryFilters();
       ref.read(readerBookshelfControllerProvider.notifier).resetFilters();
@@ -251,10 +255,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
         failCount == 0
             ? '$successMessage（$okCount 本）'
             : '$successMessage：成功 $okCount 本，失败 $failCount 本',
-        kind:
-            failCount == 0
-                ? DesktopToastKind.success
-                : DesktopToastKind.warn,
+        kind: failCount == 0 ? DesktopToastKind.success : DesktopToastKind.warn,
         icon: DesktopIcons.check,
       );
     } on Object catch (error) {
@@ -586,19 +587,24 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                 center?.itemsHasMore == true &&
                 center?.itemsLoadingMore != true) {
               unawaited(
-                ref.read(readerCenterControllerProvider.notifier).loadMoreItems(),
+                ref
+                    .read(readerCenterControllerProvider.notifier)
+                    .loadMoreItems(),
               );
             }
             return false;
           },
           child: DesktopSliverPage(
             controller: _scroll,
-            scrollStorageKey: const PageStorageKey<String>('desktop-reader-scroll'),
+            scrollStorageKey: const PageStorageKey<String>(
+              'desktop-reader-scroll',
+            ),
             topPadding: DesktopMetrics.pageTopPaddingCompact,
             slivers: [
               // 仅页头吸顶，筛选面板随内容流滚动（与影视片库一致），避免大段筛选条冻结遮挡书架封面。
               DesktopStickySliver(child: pageHead),
-              if (_view == _ReaderView.library || _view == _ReaderView.bookshelf)
+              if (_view == _ReaderView.library ||
+                  _view == _ReaderView.bookshelf)
                 SliverToBoxAdapter(
                   child: _ReaderLibraryIndexPanel(
                     search: _librarySearch,
@@ -642,19 +648,23 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                       setState(() => _librarySort = value);
                       _syncServerFiltersForView(_view);
                     },
-                    onGridChanged: (grid) => setState(() => _libraryGrid = grid),
+                    onGridChanged:
+                        (grid) => setState(() => _libraryGrid = grid),
                     onStatus: (value) {
                       setState(() => _filter = value);
                       _syncServerFiltersForView(_view);
                     },
-                    onCategory: (value) => setState(() => _libraryCategory = value),
+                    onCategory:
+                        (value) => setState(() => _libraryCategory = value),
                     onSelectCollection: (collectionId) {
                       setState(() => _selectedCollectionId = collectionId);
                       _syncServerFiltersForView(_view);
                     },
                     onCreateCollection: () {
                       unawaited(
-                        showReaderCollectionEditorDialog(context, ref).then((c) {
+                        showReaderCollectionEditorDialog(context, ref).then((
+                          c,
+                        ) {
                           if (c != null && mounted && context.mounted) {
                             showDesktopToast(
                               context,
@@ -672,7 +682,8 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                           ref,
                           existing: collection,
                         ).then((_) {
-                          if (mounted && _selectedCollectionId == collection.id) {
+                          if (mounted &&
+                              _selectedCollectionId == collection.id) {
                             final stillExists =
                                 ref
                                     .read(readerCollectionsProvider)
@@ -742,160 +753,163 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                 if (_selecting)
                   const SliverToBoxAdapter(child: SizedBox(height: 88)),
               ] else ...[
-            SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final insights = _InsightRow(
-                        books: books.length,
-                        comics: comics.length,
-                        readingHours:
-                            readingStats == null
-                                ? '—'
-                                : (readingStats.totalMinutesThisWeek / 60)
-                                    .toStringAsFixed(1),
-                        streakDays: readingStats?.currentStreak,
-                        dailyReading: dashboard.overview.dailyReading,
-                        columns: constraints.maxWidth >= 860 ? 4 : 2,
-                      );
-                      if (current == null) {
-                        return insights;
-                      }
-                      if (constraints.maxWidth < 1020) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _ContinueCard(
-                              item: current,
-                              availableWidth: constraints.maxWidth,
-                              onContinue: _openContinueReading,
-                              onOpen: _openBook,
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final insights = _InsightRow(
+                            books: books.length,
+                            comics: comics.length,
+                            readingHours:
+                                readingStats == null
+                                    ? '—'
+                                    : (readingStats.totalMinutesThisWeek / 60)
+                                        .toStringAsFixed(1),
+                            streakDays: readingStats?.currentStreak,
+                            dailyReading: dashboard.overview.dailyReading,
+                            columns: constraints.maxWidth >= 860 ? 4 : 2,
+                          );
+                          if (current == null) {
+                            return insights;
+                          }
+                          if (constraints.maxWidth < 1020) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _ContinueCard(
+                                  item: current,
+                                  availableWidth: constraints.maxWidth,
+                                  onContinue: _openContinueReading,
+                                  onOpen: _openBook,
+                                ),
+                                const SizedBox(height: 24),
+                                insights,
+                              ],
+                            );
+                          }
+                          final insightWidth = math.max(
+                            320.0,
+                            (constraints.maxWidth - 24) / 2.5,
+                          );
+                          final resumeWidth = math.max(
+                            0.0,
+                            constraints.maxWidth - 24 - insightWidth,
+                          );
+                          // 并排分栏时统计卡固定 2×2 宫格（对齐原型 .i-cards，4K 不拆成 4×1）。
+                          final alignedInsights = _InsightRow(
+                            books: books.length,
+                            comics: comics.length,
+                            readingHours:
+                                readingStats == null
+                                    ? '—'
+                                    : (readingStats.totalMinutesThisWeek / 60)
+                                        .toStringAsFixed(1),
+                            streakDays: readingStats?.currentStreak,
+                            dailyReading: dashboard.overview.dailyReading,
+                            columns: 2,
+                          );
+                          return IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  child: _ContinueCard(
+                                    item: current,
+                                    availableWidth: resumeWidth,
+                                    onContinue: _openContinueReading,
+                                    onOpen: _openBook,
+                                  ),
+                                ),
+                                const SizedBox(width: 24),
+                                SizedBox(
+                                  width: insightWidth,
+                                  child: alignedInsights,
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 24),
-                            insights,
-                          ],
-                        );
-                      }
-                      final insightWidth = math.max(
-                        320.0,
-                        (constraints.maxWidth - 24) / 2.5,
-                      );
-                      final resumeWidth = math.max(
-                        0.0,
-                        constraints.maxWidth - 24 - insightWidth,
-                      );
-                      // 并排分栏时统计卡固定 2×2 宫格（对齐原型 .i-cards，4K 不拆成 4×1）。
-                      final alignedInsights = _InsightRow(
-                        books: books.length,
-                        comics: comics.length,
-                        readingHours:
-                            readingStats == null
-                                ? '—'
-                                : (readingStats.totalMinutesThisWeek / 60)
-                                    .toStringAsFixed(1),
-                        streakDays: readingStats?.currentStreak,
-                        dailyReading: dashboard.overview.dailyReading,
-                        columns: 2,
-                      );
-                      return IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              child: _ContinueCard(
-                                item: current,
-                                availableWidth: resumeWidth,
-                                onContinue: _openContinueReading,
-                                onOpen: _openBook,
-                              ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 34),
+                    ],
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 8),
+                      if (recentItems.isNotEmpty)
+                        _ShelfSection(
+                          title: l10n.readerRecentTitle,
+                          items: recentItems,
+                          onOpen: _openBook,
+                          onRead:
+                              (item) => unawaited(_openContinueReading(item)),
+                          onSeeAll: () => _switchView(_ReaderView.library),
+                          showAction: false,
+                        ),
+                      _ShelfSection(
+                        title: l10n.readerNavBookshelf,
+                        items: shelfItems,
+                        onOpen: _openBook,
+                        onRead: (item) => unawaited(_openContinueReading(item)),
+                        onSeeAll: () => _switchView(_ReaderView.bookshelf),
+                        emptyMessage: l10n.readerShelfEmpty,
+                        foldSeries: true,
+                        horizontal: true,
+                        hasMore: bookshelfState?.hasMore ?? false,
+                        loadingMore: bookshelfState?.loadingMore ?? false,
+                        onLoadMore:
+                            () => unawaited(
+                              ref
+                                  .read(
+                                    readerBookshelfControllerProvider.notifier,
+                                  )
+                                  .loadMore(),
                             ),
-                            const SizedBox(width: 24),
-                            SizedBox(
-                              width: insightWidth,
-                              child: alignedInsights,
+                        railKey: const ValueKey<String>(
+                          'desktop-reader-bookshelf-rail',
+                        ),
+                      ),
+                      _ShelfSection(
+                        title: l10n.readerNavLibrary,
+                        items: unique,
+                        onOpen: _openBook,
+                        onRead: (item) => unawaited(_openContinueReading(item)),
+                        onSeeAll: () => _switchView(_ReaderView.library),
+                        emptyMessage: l10n.desktopReaderEmpty,
+                        foldSeries: true,
+                        horizontal: true,
+                        maxGroups: _kReaderOverviewLibraryRailLimit,
+                        totalCount: math.max(
+                          dashboard.overview.totalItems,
+                          unique.length,
+                        ),
+                        hasMore: center?.itemsHasMore ?? false,
+                        loadingMore: center?.itemsLoadingMore ?? false,
+                        onLoadMore:
+                            () => unawaited(
+                              ref
+                                  .read(readerCenterControllerProvider.notifier)
+                                  .loadMoreItems(),
                             ),
-                          ],
+                        railKey: const ValueKey<String>(
+                          'desktop-reader-library-rail',
                         ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 34),
-                ],
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 8),
-                  if (recentItems.isNotEmpty)
-                    _ShelfSection(
-                      title: l10n.readerRecentTitle,
-                      items: recentItems,
-                      onOpen: _openBook,
-                      onRead: (item) => unawaited(_openContinueReading(item)),
-                      onSeeAll: () => _switchView(_ReaderView.library),
-                      showAction: false,
-                    ),
-                  _ShelfSection(
-                    title: l10n.readerNavBookshelf,
-                    items: shelfItems,
-                    onOpen: _openBook,
-                    onRead: (item) => unawaited(_openContinueReading(item)),
-                    onSeeAll: () => _switchView(_ReaderView.bookshelf),
-                    emptyMessage: l10n.readerShelfEmpty,
-                    foldSeries: true,
-                    horizontal: true,
-                    hasMore: bookshelfState?.hasMore ?? false,
-                    loadingMore: bookshelfState?.loadingMore ?? false,
-                    onLoadMore:
-                        () => unawaited(
-                          ref
-                              .read(readerBookshelfControllerProvider.notifier)
-                              .loadMore(),
+                        seeAllCardKey: const ValueKey<String>(
+                          'desktop-reader-library-see-all-card',
                         ),
-                    railKey: const ValueKey<String>(
-                      'desktop-reader-bookshelf-rail',
-                    ),
+                      ),
+                    ],
                   ),
-                  _ShelfSection(
-                    title: l10n.readerNavLibrary,
-                    items: unique,
-                    onOpen: _openBook,
-                    onRead: (item) => unawaited(_openContinueReading(item)),
-                    onSeeAll: () => _switchView(_ReaderView.library),
-                    emptyMessage: l10n.desktopReaderEmpty,
-                    foldSeries: true,
-                    horizontal: true,
-                    maxGroups: _kReaderOverviewLibraryRailLimit,
-                    totalCount: math.max(
-                      dashboard.overview.totalItems,
-                      unique.length,
-                    ),
-                    hasMore: center?.itemsHasMore ?? false,
-                    loadingMore: center?.itemsLoadingMore ?? false,
-                    onLoadMore:
-                        () => unawaited(
-                          ref
-                              .read(readerCenterControllerProvider.notifier)
-                              .loadMoreItems(),
-                        ),
-                    railKey: const ValueKey<String>(
-                      'desktop-reader-library-rail',
-                    ),
-                    seeAllCardKey: const ValueKey<String>(
-                      'desktop-reader-library-see-all-card',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    ),
+                ),
+              ],
+            ],
+          ),
+        ),
         if (_selecting &&
             (_view == _ReaderView.library || _view == _ReaderView.bookshelf))
           Positioned(
@@ -979,9 +993,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                                 ? ReaderBatchAction.removeFromBookshelf
                                 : ReaderBatchAction.addToBookshelf,
                         successMessage:
-                            _view == _ReaderView.bookshelf
-                                ? '已移出书架'
-                                : '已加入书架',
+                            _view == _ReaderView.bookshelf ? '已移出书架' : '已加入书架',
                       ),
                     ),
                 onQueueScrape:
@@ -993,7 +1005,8 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                           ),
                         )
                         : null,
-                onDelete: canWrite ? () => unawaited(_confirmBatchDelete()) : null,
+                onDelete:
+                    canWrite ? () => unawaited(_confirmBatchDelete()) : null,
                 onCancel: _toggleSelectionMode,
               ),
             ),
@@ -1599,7 +1612,10 @@ class _ReaderLibraryIndexPanel extends StatelessWidget {
     String withCount(String base, int? count) =>
         count == null ? base : '$base ($count)';
     final statusOptions = <(DesktopReaderFilter, String)>[
-      (DesktopReaderFilter.all, withCount(l10n.desktopFilterAll, facets?.allCount)),
+      (
+        DesktopReaderFilter.all,
+        withCount(l10n.desktopFilterAll, facets?.allCount),
+      ),
       (
         DesktopReaderFilter.inProgress,
         withCount(l10n.desktopFilterInProgress, facets?.readingCount),
@@ -1803,8 +1819,7 @@ class _ReaderLibraryIndexPanel extends StatelessWidget {
                                     if (selectedCollectionId != null)
                                       ...collections
                                           .where(
-                                            (c) =>
-                                                c.id == selectedCollectionId,
+                                            (c) => c.id == selectedCollectionId,
                                           )
                                           .map(
                                             (c) => _ReaderIndexFilterItem(
@@ -2201,8 +2216,7 @@ class _ReaderRow extends ConsumerWidget {
             onRead: onRead,
           ),
       child: DesktopHoverLift(
-        onTap:
-            selectionMode && onToggleSelect != null ? onToggleSelect : onTap,
+        onTap: selectionMode && onToggleSelect != null ? onToggleSelect : onTap,
         child: Container(
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

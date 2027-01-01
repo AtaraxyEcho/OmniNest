@@ -28,12 +28,19 @@ class ReaderShortcutPanel extends StatelessWidget {
       if (!isComic) ('B', l10n.readerShortcutBookmark),
       if (!isComic) ('Ctrl / Cmd + F', l10n.readerShortcutSearch),
       if (!isComic)
-        ('N', isPdf ? l10n.readerShortcutBookmark : l10n.readerShortcutAnnotations),
-      if (!isComic && !isPdf) ('1–5 / N', l10n.readerShortcutSelectionHighlight),
+        (
+          'N',
+          isPdf ? l10n.readerShortcutBookmark : l10n.readerShortcutAnnotations,
+        ),
+      if (!isComic && !isPdf)
+        ('1–5 / N', l10n.readerShortcutSelectionHighlight),
       (isPdf ? 'F / M' : 'F', l10n.readerShortcutImmersive),
       if (!isPdf) ('F11', l10n.readerShortcutFullscreen),
       if (!isComic)
-        ('+ / - / 0', isPdf ? l10n.readerPdfResetZoom : l10n.readerShortcutTypography),
+        (
+          '+ / - / 0',
+          isPdf ? l10n.readerPdfResetZoom : l10n.readerShortcutTypography,
+        ),
       if (isComic) ('M', l10n.readerShortcutMode),
       ('Esc', l10n.readerShortcutClose),
       ('?', l10n.readerShortcutsTitle),

@@ -35,7 +35,8 @@ Future<String?> saveReaderNotesBytes({
   }
   final ext =
       safeName.contains('.') ? safeName.split('.').last.toLowerCase() : 'txt';
-  final extensions = ext == 'md' ? const <String>['md', 'txt'] : const <String>['txt'];
+  final extensions =
+      ext == 'md' ? const <String>['md', 'txt'] : const <String>['txt'];
   final location = await getSaveLocation(
     suggestedName: safeName,
     acceptedTypeGroups: <XTypeGroup>[

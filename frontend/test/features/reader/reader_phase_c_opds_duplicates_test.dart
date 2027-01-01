@@ -113,48 +113,51 @@ void main() {
   });
 
   group('Phase C admin widgets', () {
-    testWidgets('ReaderOpdsTokensSection & ReaderDuplicatesSection render cleanly', (
-      tester,
-    ) async {
-      tester.view.physicalSize = kDesktopViewport;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'ReaderOpdsTokensSection & ReaderDuplicatesSection render cleanly',
+      (tester) async {
+        tester.view.physicalSize = kDesktopViewport;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            ...desktopSeedOverrides(),
-            readerOpdsOverviewProvider.overrideWith(_SeededOpdsController.new),
-            readerDuplicatesProvider.overrideWith(
-              _SeededDuplicatesController.new,
-            ),
-          ],
-          child: wrapDesktop(
-            const DesktopShellScope(
-              hosted: true,
-              child: SingleChildScrollView(
-                padding: EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    ReaderOpdsTokensSection(isDesktop: true),
-                    SizedBox(height: 24),
-                    ReaderDuplicatesSection(isDesktop: true),
-                  ],
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              ...desktopSeedOverrides(),
+              readerOpdsOverviewProvider.overrideWith(
+                _SeededOpdsController.new,
+              ),
+              readerDuplicatesProvider.overrideWith(
+                _SeededDuplicatesController.new,
+              ),
+            ],
+            child: wrapDesktop(
+              const DesktopShellScope(
+                hosted: true,
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      ReaderOpdsTokensSection(isDesktop: true),
+                      SizedBox(height: 24),
+                      ReaderDuplicatesSection(isDesktop: true),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
 
-      expect(tester.takeException(), isNull);
-      expect(find.text('KOReader Kindle'), findsOneWidget);
-      expect(find.textContaining('/api/v1/reader/opds/v1.2'), findsOneWidget);
-      expect(find.text('三体 (ISBN 9787536692930)'), findsOneWidget);
-      expect(find.text('保留所选并合并'), findsOneWidget);
-    });
+        expect(tester.takeException(), isNull);
+        expect(find.text('KOReader Kindle'), findsOneWidget);
+        expect(find.textContaining('/api/v1/reader/opds/v1.2'), findsOneWidget);
+        expect(find.text('三体 (ISBN 9787536692930)'), findsOneWidget);
+        expect(find.text('保留所选并合并'), findsOneWidget);
+      },
+    );
   });
 }

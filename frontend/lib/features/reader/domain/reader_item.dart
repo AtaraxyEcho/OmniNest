@@ -127,7 +127,8 @@ class ReaderItem {
       statusManual: _asBool(json['statusManual']),
       completedAt: _parseDateTime(json['completedAt']),
       lastReadAt: _parseDateTime(json['lastReadAt']),
-      collectionIds: _parseStringList(json['collectionIds']) ?? const <String>[],
+      collectionIds:
+          _parseStringList(json['collectionIds']) ?? const <String>[],
     );
   }
 
@@ -222,7 +223,8 @@ class ReaderItem {
     progressPercent: progressPercent,
   );
 
-  bool get isCompleted => effectiveReadingStatus == ReaderReadingStatus.completed;
+  bool get isCompleted =>
+      effectiveReadingStatus == ReaderReadingStatus.completed;
   bool get isReading => effectiveReadingStatus == ReaderReadingStatus.reading;
   bool get isUnread => effectiveReadingStatus == ReaderReadingStatus.unread;
 

@@ -454,11 +454,12 @@ class ResourceShareLinkServiceTest {
         when(shareLinkRepository.save(any(ShareLink.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
+        Instant futureExpiry = Instant.now().plusSeconds(86400L * 30);
         var result = service.update(
                 OWNER_ID,
                 SHARE_ID,
                 "new-secret",
-                Instant.parse("2026-12-31T00:00:00Z"),
+                futureExpiry,
                 5,
                 false,
                 true
@@ -470,7 +471,7 @@ class ResourceShareLinkServiceTest {
         assertThat(saved.getTokenHash()).isEqualTo(originalHash);
         assertThat(saved.getTokenCipher()).isEqualTo("v1:cipher");
         assertThat(saved.getPasswordHash()).isEqualTo("re-encoded");
-        assertThat(saved.getExpiresAt()).isEqualTo(Instant.parse("2026-12-31T00:00:00Z"));
+        assertThat(saved.getExpiresAt()).isEqualTo(futureExpiry);
         assertThat(saved.getMaxAccessCount()).isEqualTo(5);
         assertThat(saved.isIncludeLocation()).isFalse();
         assertThat(result.token()).isEqualTo("raw-token");
@@ -513,11 +514,12 @@ class ResourceShareLinkServiceTest {
         when(shareLinkRepository.save(any(ShareLink.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
+        Instant futureExpiry = Instant.now().plusSeconds(86400L * 30);
         var result = service.update(
                 OWNER_ID,
                 SHARE_ID,
                 null,
-                Instant.parse("2026-12-31T00:00:00Z"),
+                futureExpiry,
                 null,
                 false,
                 false
@@ -526,7 +528,7 @@ class ResourceShareLinkServiceTest {
         ArgumentCaptor<ShareLink> captor = ArgumentCaptor.forClass(ShareLink.class);
         verify(shareLinkRepository).save(captor.capture());
         assertThat(captor.getValue().getPasswordHash()).isEqualTo("encoded");
-        assertThat(captor.getValue().getExpiresAt()).isEqualTo(Instant.parse("2026-12-31T00:00:00Z"));
+        assertThat(captor.getValue().getExpiresAt()).isEqualTo(futureExpiry);
         assertThat(captor.getValue().isIncludeLocation()).isFalse();
         assertThat(result.passwordProtected()).isTrue();
         verify(passwordEncoder, never()).encode(any(CharSequence.class));

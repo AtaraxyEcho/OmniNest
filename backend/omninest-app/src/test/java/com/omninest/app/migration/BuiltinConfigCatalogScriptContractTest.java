@@ -33,18 +33,25 @@ class BuiltinConfigCatalogScriptContractTest {
         while (matcher.find()) {
             baselineKeys.add(matcher.group(1));
         }
-        String readerScrapeMigration = readResource("db/migration/V014__reader_metadata_scrape_support.sql");
-        int readerConfigStart = readerScrapeMigration.indexOf("INSERT INTO omni.config_entries");
-        assertThat(readerConfigStart).isGreaterThanOrEqualTo(0);
-        Matcher readerMatcher = CONFIG_ROW.matcher(readerScrapeMigration.substring(readerConfigStart));
-        while (readerMatcher.find()) {
-            baselineKeys.add(readerMatcher.group(1));
+        for (String migrationFile : java.util.List.of(
+                "db/migration/V014__reader_metadata_scrape_support.sql",
+                "db/migration/V019__reader_opds_tokens_and_config.sql",
+                "db/migration/V021__reader_tts_openai_config.sql",
+                "db/migration/V022__reader_tts_multi_provider_config.sql",
+                "db/migration/V024__reader_tts_independent_channels.sql")) {
+            String extraMigration = readResource(migrationFile);
+            int configStart = extraMigration.indexOf("INSERT INTO omni.config_entries");
+            assertThat(configStart).as("迁移脚本 %s 缺少配置目录插入语句", migrationFile).isGreaterThanOrEqualTo(0);
+            Matcher extraMatcher = CONFIG_ROW.matcher(extraMigration.substring(configStart));
+            while (extraMatcher.find()) {
+                baselineKeys.add(extraMatcher.group(1));
+            }
         }
         Set<String> catalogKeys = ConfigDefinitionCatalog.definitions().stream()
                 .map(ConfigDefinition::key)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
 
-        assertThat(baselineKeys).hasSize(84).containsExactlyInAnyOrderElementsOf(catalogKeys);
+        assertThat(baselineKeys).hasSize(98).containsExactlyInAnyOrderElementsOf(catalogKeys);
         assertThat(baselineKeys).doesNotContain("auth.two-factor.required-roles");
     }
 

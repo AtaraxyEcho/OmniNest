@@ -10,6 +10,8 @@ import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_press.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
+import 'package:omninest/app/desktop/widgets/desktop_top_fade.dart'
+    show DesktopBackdropMirrorHost;
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
@@ -369,23 +371,26 @@ void main() {
     addTearDown(controller.dispose);
     await tester.pumpWidget(
       wrapDesktop(
-        DesktopShellScope(
-          hosted: true,
-          backdropActive: true,
-          child: DesktopSmoothWheelScope(
-            child: DesktopSliverPage(
-              controller: controller,
-              slivers: [
-                const DesktopStickySliver(
-                  child: DesktopPageHead(title: 'Music', sticky: true),
-                ),
-                SliverList.builder(
-                  itemCount: 40,
-                  itemBuilder:
-                      (context, index) =>
-                          SizedBox(height: 72, child: Text('Track $index')),
-                ),
-              ],
+        DesktopBackdropMirrorHost(
+          mirrorBuilder: (_) => const ColoredBox(color: Colors.black),
+          child: DesktopShellScope(
+            hosted: true,
+            backdropActive: true,
+            child: DesktopSmoothWheelScope(
+              child: DesktopSliverPage(
+                controller: controller,
+                slivers: [
+                  const DesktopStickySliver(
+                    child: DesktopPageHead(title: 'Music', sticky: true),
+                  ),
+                  SliverList.builder(
+                    itemCount: 40,
+                    itemBuilder:
+                        (context, index) =>
+                            SizedBox(height: 72, child: Text('Track $index')),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -416,27 +421,27 @@ void main() {
     expect(topFade.strength, greaterThan(0.5));
     expect(topFade.fadeSpanPx, 28.0);
 
-    // 关键回归断言：活跃滚轮期间羽化 RenderObject 实际合成层仍为 ShaderMaskLayer，
-    // 不得退化为 ClipRectLayer 导致羽化在滚动瞬间消失。
+    // 关键回归断言：活跃滚轮期间顶边壁纸羽化带实际合成层持续为 ShaderMaskLayer，
+    // 不因滚轮活跃退化消失，且不给整页滚动区套离屏层破坏卡片磨砂。
     final fadeElement = tester.element(fadeWidgetFinder);
-    RenderObject? maskRender;
+    RenderObject? veilRender;
     void visit(Element element) {
       if (element.renderObject?.runtimeType.toString() ==
-          '_RenderDesktopTopFadeMask') {
-        maskRender = element.renderObject;
+          '_RenderDesktopBackdropTopVeil') {
+        veilRender = element.renderObject;
         return;
       }
       element.visitChildren(visit);
     }
 
     fadeElement.visitChildren(visit);
-    expect(maskRender, isNotNull);
-    expect(maskRender!.debugLayer, isA<ShaderMaskLayer>());
+    expect(veilRender, isNotNull);
+    expect(veilRender!.debugLayer, isA<ShaderMaskLayer>());
 
-    // 滚动落稳后同样持续保持 ShaderMaskLayer 羽化。
+    // 滚动落稳后同样持续保持顶边壁纸羽化带 ShaderMaskLayer。
     await tester.pumpAndSettle();
     expect(DesktopScrollMotion.isWheelScrolling, isFalse);
-    expect(maskRender!.debugLayer, isA<ShaderMaskLayer>());
+    expect(veilRender!.debugLayer, isA<ShaderMaskLayer>());
   });
 
   testWidgets('无吸顶头的 DesktopSliverPage 与 DesktopScrollTopFade 在滚动后均启用顶部柔羽化', (
@@ -516,37 +521,40 @@ void main() {
 
     await tester.pumpWidget(
       wrapDesktop(
-        LowPerfScope(
-          enabled: false,
-          solidSurface: true,
-          child: DesktopShellScope(
-            hosted: true,
-            backdropActive: true,
-            child: StatefulBuilder(
-              builder: (context, setState) {
-                rebuildHost = setState;
-                return DesktopSliverPage(
-                  controller: controller,
-                  slivers: [
-                    if (showSticky)
-                      const DesktopStickySliver(
-                        child: DesktopPageHead(title: 'Music', sticky: true),
-                      ),
-                    SliverList.builder(
-                      itemCount: itemCount,
-                      itemBuilder:
-                          (context, index) => GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => ghostHits++,
-                            child: SizedBox(
-                              height: 72,
-                              child: Text('Row $index'),
+        DesktopBackdropMirrorHost(
+          mirrorBuilder: (_) => const ColoredBox(color: Colors.black),
+          child: LowPerfScope(
+            enabled: false,
+            solidSurface: true,
+            child: DesktopShellScope(
+              hosted: true,
+              backdropActive: true,
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  rebuildHost = setState;
+                  return DesktopSliverPage(
+                    controller: controller,
+                    slivers: [
+                      if (showSticky)
+                        const DesktopStickySliver(
+                          child: DesktopPageHead(title: 'Music', sticky: true),
+                        ),
+                      SliverList.builder(
+                        itemCount: itemCount,
+                        itemBuilder:
+                            (context, index) => GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => ghostHits++,
+                              child: SizedBox(
+                                height: 72,
+                                child: Text('Row $index'),
+                              ),
                             ),
-                          ),
-                    ),
-                  ],
-                );
-              },
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -567,21 +575,21 @@ void main() {
     await tester.pump();
     expect(ghostHits, 0);
 
-    // Solid 实底材质 + 壁纸态必须仍走 ShaderMaskLayer 羽化，不退化为硬裁切。
+    // Solid 实底材质 + 壁纸态必须仍保留顶边同源壁纸羽化带的 ShaderMaskLayer，不退化为硬裁切。
     final fadeElement = tester.element(find.byType(DesktopContentTopFade));
-    RenderObject? maskRender;
+    RenderObject? veilRender;
     void visit(Element element) {
       if (element.renderObject?.runtimeType.toString() ==
-          '_RenderDesktopTopFadeMask') {
-        maskRender = element.renderObject;
+          '_RenderDesktopBackdropTopVeil') {
+        veilRender = element.renderObject;
         return;
       }
       element.visitChildren(visit);
     }
 
     fadeElement.visitChildren(visit);
-    expect(maskRender, isNotNull);
-    expect(maskRender!.debugLayer, isA<ShaderMaskLayer>());
+    expect(veilRender, isNotNull);
+    expect(veilRender!.debugLayer, isA<ShaderMaskLayer>());
 
     // 切换 topSticky（模拟进入/退出音乐专辑详情）不得卸载重挂 CustomScrollView。
     rebuildHost(() => showSticky = false);

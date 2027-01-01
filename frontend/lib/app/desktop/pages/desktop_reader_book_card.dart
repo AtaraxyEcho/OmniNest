@@ -270,7 +270,9 @@ class _BookCard extends ConsumerWidget {
                       fit: StackFit.expand,
                       children: [
                         _BookCover(item: item, hoveredOverride: hovered),
-                        if (selectionMode || selected || (hovered && onToggleSelect != null))
+                        if (selectionMode ||
+                            selected ||
+                            (hovered && onToggleSelect != null))
                           Positioned(
                             top: 8,
                             right: 8,
@@ -289,7 +291,9 @@ class _BookCard extends ConsumerWidget {
                                   color:
                                       selected
                                           ? skin.accent
-                                          : Colors.black.withValues(alpha: 0.56),
+                                          : Colors.black.withValues(
+                                            alpha: 0.56,
+                                          ),
                                   border: Border.all(
                                     color:
                                         selected

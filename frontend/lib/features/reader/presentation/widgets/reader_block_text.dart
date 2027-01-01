@@ -211,7 +211,10 @@ String plainTextFromBlocks(List<ContentBlock> blocks) {
     final startPlain = compactToPlain[idx];
     final endPlain = compactToPlain[idx + compactNeedle.length - 1];
     if (anchor == null) {
-      return (corpus.toCharOffset(startPlain), corpus.toCharOffsetEnd(endPlain));
+      return (
+        corpus.toCharOffset(startPlain),
+        corpus.toCharOffsetEnd(endPlain),
+      );
     }
     final dist = (corpus.toCharOffset(startPlain) - anchor).abs();
     if (bestDist == null || dist < bestDist) {

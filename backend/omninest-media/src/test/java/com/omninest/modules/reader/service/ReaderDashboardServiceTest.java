@@ -91,7 +91,7 @@ class ReaderDashboardServiceTest {
                 eq(OWNER_ID), eq(SpaceType.SHARED), any(Pageable.class)))
                 .thenReturn(List.of(inProgress));
         when(itemRepository.findAllById(List.of(ITEM_IN_PROGRESS))).thenReturn(List.of(inProgressItem));
-        when(itemService.toDto(eq(inProgressItem), eq(false), anyMap(), anyMap()))
+        when(itemService.toDto(eq(inProgressItem), eq(false), anyMap(), anyMap(), anyMap()))
                 .thenReturn(createMockDto(ITEM_IN_PROGRESS));
 
         ReaderDashboardDto dashboard = dashboardService.getDashboard(OWNER_ID);
@@ -143,9 +143,9 @@ class ReaderDashboardServiceTest {
                 .thenReturn(List.of(recentlyRead, stale));
         when(itemRepository.findAllById(List.of(ITEM_IN_PROGRESS, ITEM_OTHER)))
                 .thenReturn(List.of(staleItem, recentlyReadItem));
-        when(itemService.toDto(eq(recentlyReadItem), eq(false), anyMap(), anyMap()))
+        when(itemService.toDto(eq(recentlyReadItem), eq(false), anyMap(), anyMap(), anyMap()))
                 .thenReturn(createMockDto(ITEM_IN_PROGRESS));
-        when(itemService.toDto(eq(staleItem), eq(false), anyMap(), anyMap()))
+        when(itemService.toDto(eq(staleItem), eq(false), anyMap(), anyMap(), anyMap()))
                 .thenReturn(createMockDto(ITEM_OTHER));
 
         ReaderDashboardDto dashboard = dashboardService.getDashboard(OWNER_ID);

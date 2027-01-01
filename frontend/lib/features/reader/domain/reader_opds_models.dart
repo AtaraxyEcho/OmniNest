@@ -43,7 +43,8 @@ class ReaderOpdsOverview {
     return ReaderOpdsOverview(
       enabled: json['enabled'] == true,
       pageSize: (json['pageSize'] as num?)?.toInt() ?? 50,
-      opdsV12Path: json['opdsV12Path']?.toString() ?? '/api/v1/reader/opds/v1.2',
+      opdsV12Path:
+          json['opdsV12Path']?.toString() ?? '/api/v1/reader/opds/v1.2',
       opdsV20Path: json['opdsV20Path']?.toString() ?? '/api/v1/reader/opds/v2',
       tokens:
           rawTokens is List

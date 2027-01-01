@@ -780,10 +780,26 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
   /// 暗色阅读滤镜：将白底黑字 PDF 柔和反色至深炭纸面 (#1D1C1A) 与暖灰白字 (#DFDDD8)，
   /// 避免纯黑纯白高反差刺眼。
   static const ColorFilter _pdfDarkModeFilter = ColorFilter.matrix(<double>[
-    -0.761, 0, 0, 0, 223,
-    0, -0.757, 0, 0, 221,
-    0, 0, -0.745, 0, 216,
-    0, 0, 0, 1, 0,
+    -0.761,
+    0,
+    0,
+    0,
+    223,
+    0,
+    -0.757,
+    0,
+    0,
+    221,
+    0,
+    0,
+    -0.745,
+    0,
+    216,
+    0,
+    0,
+    0,
+    1,
+    0,
   ]);
 
   /// 护眼羊皮纸调制滤镜：保持黑色墨迹锐利，仅将白纸背景柔和暖化。

@@ -34,19 +34,35 @@ void main() {
 
     test('normalizes speech rate per platform', () {
       expect(
-        normalizeTtsSpeechRate(1.0, platform: TargetPlatform.android, isWebOverride: false),
+        normalizeTtsSpeechRate(
+          1.0,
+          platform: TargetPlatform.android,
+          isWebOverride: false,
+        ),
         closeTo(0.5, 0.001),
       );
       expect(
-        normalizeTtsSpeechRate(2.0, platform: TargetPlatform.iOS, isWebOverride: false),
+        normalizeTtsSpeechRate(
+          2.0,
+          platform: TargetPlatform.iOS,
+          isWebOverride: false,
+        ),
         closeTo(1.0, 0.001),
       );
       expect(
-        normalizeTtsSpeechRate(1.5, platform: TargetPlatform.windows, isWebOverride: false),
+        normalizeTtsSpeechRate(
+          1.5,
+          platform: TargetPlatform.windows,
+          isWebOverride: false,
+        ),
         closeTo(1.5, 0.001),
       );
       expect(
-        normalizeTtsSpeechRate(1.5, platform: TargetPlatform.android, isWebOverride: true),
+        normalizeTtsSpeechRate(
+          1.5,
+          platform: TargetPlatform.android,
+          isWebOverride: true,
+        ),
         closeTo(1.5, 0.001),
       );
     });
@@ -82,90 +98,106 @@ void main() {
   });
 
   group('Stage 3 — Smart overlapping highlight union merge', () {
-    test('expands union range and preserves prefix/suffix for same color & style', () {
-      final existing = ReaderAnnotation(
-        id: 'a1',
-        readerItemId: 'book-1',
-        chapterId: 'ch1',
-        startOffset: 0,
-        endOffset: 10,
-        color: '#FFE082',
-        style: 'highlight',
-        highlightText: '0123456789',
-        createdAt: null,
-      );
-      final merged = mergeOverlappingHighlightSpan(
-        selectedText: '56789ABCDE',
-        startOffset: 5,
-        endOffset: 15,
-        color: '#FFE082',
-        style: 'highlight',
-        overlapping: [existing],
-      );
-      expect(merged.startOffset, 0);
-      expect(merged.endOffset, 15);
-      expect(merged.highlightText, '0123456789ABCDE');
-    });
+    test(
+      'expands union range and preserves prefix/suffix for same color & style',
+      () {
+        final existing = ReaderAnnotation(
+          id: 'a1',
+          readerItemId: 'book-1',
+          chapterId: 'ch1',
+          startOffset: 0,
+          endOffset: 10,
+          color: '#FFE082',
+          style: 'highlight',
+          highlightText: '0123456789',
+          createdAt: null,
+        );
+        final merged = mergeOverlappingHighlightSpan(
+          selectedText: '56789ABCDE',
+          startOffset: 5,
+          endOffset: 15,
+          color: '#FFE082',
+          style: 'highlight',
+          overlapping: [existing],
+        );
+        expect(merged.startOffset, 0);
+        expect(merged.endOffset, 15);
+        expect(merged.highlightText, '0123456789ABCDE');
+      },
+    );
 
-    test('does not expand range when user explicitly changes highlight color', () {
-      final existing = ReaderAnnotation(
-        id: 'a1',
-        readerItemId: 'book-1',
-        chapterId: 'ch1',
-        startOffset: 0,
-        endOffset: 10,
-        color: '#FFE082',
-        style: 'highlight',
-        highlightText: '0123456789',
-        createdAt: null,
-      );
-      final merged = mergeOverlappingHighlightSpan(
-        selectedText: '56789ABCDE',
-        startOffset: 5,
-        endOffset: 15,
-        color: '#84B4D8',
-        style: 'highlight',
-        overlapping: [existing],
-      );
-      expect(merged.startOffset, 5);
-      expect(merged.endOffset, 15);
-      expect(merged.highlightText, '56789ABCDE');
-    });
+    test(
+      'does not expand range when user explicitly changes highlight color',
+      () {
+        final existing = ReaderAnnotation(
+          id: 'a1',
+          readerItemId: 'book-1',
+          chapterId: 'ch1',
+          startOffset: 0,
+          endOffset: 10,
+          color: '#FFE082',
+          style: 'highlight',
+          highlightText: '0123456789',
+          createdAt: null,
+        );
+        final merged = mergeOverlappingHighlightSpan(
+          selectedText: '56789ABCDE',
+          startOffset: 5,
+          endOffset: 15,
+          color: '#84B4D8',
+          style: 'highlight',
+          overlapping: [existing],
+        );
+        expect(merged.startOffset, 5);
+        expect(merged.endOffset, 15);
+        expect(merged.highlightText, '56789ABCDE');
+      },
+    );
   });
 
   group('Stage 3 — HTML typography (display:none, ruby/rt, pre left align)', () {
-    test('skips inline display:none, CSS display:none, and hidden elements', () {
-      const html = '''
+    test(
+      'skips inline display:none, CSS display:none, and hidden elements',
+      () {
+        const html = '''
         <style>.sr-only { display: none; }</style>
         <p>可见正文<span style="display:none">隐藏页码</span><span class="sr-only">隐藏注</span></p>
         <div hidden>整块隐藏</div>
       ''';
-      final blocks = parseBlocks(html);
-      final fullText = blocks
-          .whereType<ParagraphBlock>()
-          .expand((b) => b.lines)
-          .expand((l) => l.spans)
-          .map((s) => s.text)
-          .join();
-      expect(fullText, contains('可见正文'));
-      expect(fullText, isNot(contains('隐藏页码')));
-      expect(fullText, isNot(contains('隐藏注')));
-      expect(fullText, isNot(contains('整块隐藏')));
-    });
+        final blocks = parseBlocks(html);
+        final fullText =
+            blocks
+                .whereType<ParagraphBlock>()
+                .expand((b) => b.lines)
+                .expand((l) => l.spans)
+                .map((s) => s.text)
+                .join();
+        expect(fullText, contains('可见正文'));
+        expect(fullText, isNot(contains('隐藏页码')));
+        expect(fullText, isNot(contains('隐藏注')));
+        expect(fullText, isNot(contains('整块隐藏')));
+      },
+    );
 
-    test('renders ruby/rt cleanly as parenthesized annotation without duplicate rp', () {
-      const html = '<p><ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby>测试</p>';
-      final blocks = parseBlocks(html);
-      final spans =
-          blocks
-              .whereType<ParagraphBlock>()
-              .expand((b) => b.lines)
-              .expand((l) => l.spans)
-              .toList();
-      final combined = spans.map((s) => s.text).join();
-      expect(combined, '漢字(かんじ)测试');
-      expect(spans.any((s) => s.text == '(かんじ)' && s.bookFontSizeScale == 0.72), isTrue);
-    });
+    test(
+      'renders ruby/rt cleanly as parenthesized annotation without duplicate rp',
+      () {
+        const html = '<p><ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby>测试</p>';
+        final blocks = parseBlocks(html);
+        final spans =
+            blocks
+                .whereType<ParagraphBlock>()
+                .expand((b) => b.lines)
+                .expand((l) => l.spans)
+                .toList();
+        final combined = spans.map((s) => s.text).join();
+        expect(combined, '漢字(かんじ)测试');
+        expect(
+          spans.any((s) => s.text == '(かんじ)' && s.bookFontSizeScale == 0.72),
+          isTrue,
+        );
+      },
+    );
 
     test('keeps pre blocks left-aligned and separate from adjacent prose', () {
       const html = '<p>前文段落</p><pre>const x = 1;\n  return x;</pre><p>后文段落</p>';

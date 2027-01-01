@@ -43,10 +43,10 @@ class ReaderOpdsOverviewController extends AsyncNotifier<ReaderOpdsOverview> {
 }
 
 /// 语义重复书扫描与合并治理 Provider。
-final readerDuplicatesProvider =
-    AsyncNotifierProvider<ReaderDuplicatesController, List<ReaderDuplicateGroup>>(
-      ReaderDuplicatesController.new,
-    );
+final readerDuplicatesProvider = AsyncNotifierProvider<
+  ReaderDuplicatesController,
+  List<ReaderDuplicateGroup>
+>(ReaderDuplicatesController.new);
 
 class ReaderDuplicatesController
     extends AsyncNotifier<List<ReaderDuplicateGroup>> {

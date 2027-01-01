@@ -763,8 +763,10 @@ class _ReaderSampleProgressTrackState
       ),
       child: SizedBox(
         height: 22,
-        child: Slider(
+        child: AppSlider(
           value: value,
+          activeColor: effectiveFill,
+          inactiveColor: effectiveTrack,
           onChanged: (next) => setState(() => _draggingValue = next),
           onChangeEnd: (next) {
             setState(() => _draggingValue = null);

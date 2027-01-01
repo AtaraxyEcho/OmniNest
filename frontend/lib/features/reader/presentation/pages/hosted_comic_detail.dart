@@ -128,6 +128,7 @@ class _HostedComicDetailState extends ConsumerState<HostedComicDetail> {
         ],
       );
     }
+
     if (manifest == null && !hasError) {
       return wrapFallback(const Center(child: AppLoading()));
     }

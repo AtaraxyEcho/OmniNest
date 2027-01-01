@@ -476,7 +476,7 @@ class ReaderTxtChapterTextServiceTest {
 
         assertThatThrownBy(() -> service.readChapterText(OWNER_ID, ITEM_ID, 0))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("当前条目不是 TXT 书籍");
+                .hasMessageContaining("当前条目不支持服务端章节正文读取");
 
         when(readerItemService.requireItem(OWNER_ID, ITEM_ID))
                 .thenThrow(new BusinessException(ErrorCode.BOOK_NOT_FOUND, "阅读条目不存在"));

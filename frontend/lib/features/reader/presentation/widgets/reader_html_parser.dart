@@ -641,8 +641,10 @@ bool _isHiddenElement(dom.Element element, _ParseContext? ctx) {
   }
   final rawStyle = element.attributes['style'];
   if (rawStyle != null &&
-      RegExp(r'(?:^|;)\s*display\s*:\s*none\b', caseSensitive: false)
-          .hasMatch(rawStyle)) {
+      RegExp(
+        r'(?:^|;)\s*display\s*:\s*none\b',
+        caseSensitive: false,
+      ).hasMatch(rawStyle)) {
     return true;
   }
   return false;

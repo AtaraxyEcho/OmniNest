@@ -569,7 +569,8 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
     final next = current.copyWith(
       librarySegment: librarySegment ?? current.librarySegment,
       searchQuery: searchQuery ?? current.searchQuery,
-      readingStatus: updateReadingStatus ? readingStatus : current.readingStatus,
+      readingStatus:
+          updateReadingStatus ? readingStatus : current.readingStatus,
       clearReadingStatus: updateReadingStatus && readingStatus == null,
       collectionId: updateCollectionId ? collectionId : current.collectionId,
       clearCollectionId: updateCollectionId && collectionId == null,
@@ -579,7 +580,8 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
       clearSpaceType: updateSpaceType && spaceType == null,
       serverSortBy: updateServerSortBy ? serverSortBy : current.serverSortBy,
       clearServerSortBy: updateServerSortBy && serverSortBy == null,
-      serverSortDir: updateServerSortDir ? serverSortDir : current.serverSortDir,
+      serverSortDir:
+          updateServerSortDir ? serverSortDir : current.serverSortDir,
       clearServerSortDir: updateServerSortDir && serverSortDir == null,
     );
     if (next.librarySegment == current.librarySegment &&

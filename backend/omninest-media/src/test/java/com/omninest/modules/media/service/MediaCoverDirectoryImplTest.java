@@ -103,7 +103,7 @@ class MediaCoverDirectoryImplTest {
         item.setMovieId(id(50));
         item.setSeasonId(id(51));
         item.setSeriesId(id(52));
-        when(videoItemRepository.findByOwnerUserIdAndFileNodeIdIn(any(), anyCollection()))
+        when(videoItemRepository.findByFileNodeIdIn(anyCollection()))
                 .thenReturn(List.of(item));
         MediaMovie movie = new MediaMovie();
         movie.setId(item.getMovieId());
